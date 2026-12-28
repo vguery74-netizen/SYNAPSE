@@ -1,0 +1,10 @@
+{"format":"balance-export","version":1,"sheets":{
+ "Banks":{"columns":["id","name"],"rows":[["b1","Banque fictive"]]},
+ "Accounts":{"columns":["id","bank","name","type","class","assetType","start","real","value"],"rows":[
+  ["cc","b1","Compte courant","Courant",null,null,1000,null,null],
+  ["cj","b1","Compte joint","Courant",null,null,5000,null,null]]},
+ "Categories":{"columns":["direction","cat","sub"],"rows":[["out","Courses",null],["out","Maison",null]]},
+ "Flows":{"columns":["id","date","account","type","amount","cat","sub","label","transfer","cleared","note"],"rows":[
+  ["f1","2026-12-05","cc","out",100,"Courses",null,"Marché",null,null,null],
+  ["f2","2026-12-06","cj","out",900,"Maison",null,"Loyer",null,null,null]]}
+}}

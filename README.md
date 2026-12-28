@@ -81,8 +81,11 @@ vérifier à l'usage sur le Mac.
 
 ### Pas encore fait
 
-- Installation : image disque à glisser dans Applications, et guide pas à pas.
 - iPhone et synchronisation.
+
+## Installer
+
+Chaque changement de `main` crée une version `prism-N` dans les « Releases » : `PRISM.zip`, à ouvrir puis à glisser dans Applications. L'app garde ses données d'une version à l'autre.
 
 ## Organisation
 

@@ -1,17 +1,17 @@
 # GitHub annule une compilation restée quinze minutes sans Mac disponible. Celle de la branche principale est alors relancée,
 # vingt fois au plus. Une vraie erreur de compilation n'est jamais relancée.
 name: Relance
-on: { workflow_run: { workflows: [SYNAPSE], types: [completed], branches: [main] } }
+on: { workflow_run: { workflows: [SYNAPSE, PRISM], types: [completed], branches: [main] } }
 permissions: { actions: write }
 jobs:
   relance:
     if: github.event.workflow_run.conclusion != 'success' && github.event.workflow_run.run_attempt < 20 && github.event.workflow_run.event == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    env: { GH_TOKEN: "${{ github.token }}", RUN: "${{ github.event.workflow_run.id }}", GH_REPO: "${{ github.repository }}" }
+    env: { GH_TOKEN: "${{ github.token }}", RUN: "${{ github.event.workflow_run.id }}", GH_REPO: "${{ github.repository }}", SUITE: "${{ github.event.workflow_run.workflow_id }}" }
     steps:
       - run: |
           FIN="$(gh api "repos/$GH_REPO/actions/runs/$RUN/jobs" --jq '.jobs[] | select(.name == "build") | .conclusion + " " + (.steps | length | tostring)')"
           echo "$FIN"
-          DERNIER="$(gh api "repos/$GH_REPO/actions/workflows/synapse.yml/runs?branch=main&event=push&per_page=1" --jq '.workflow_runs[0].id')"
+          DERNIER="$(gh api "repos/$GH_REPO/actions/workflows/$SUITE/runs?branch=main&event=push&per_page=1" --jq '.workflow_runs[0].id')"
           if [ "$FIN" = "cancelled 0" ] && [ "$DERNIER" = "$RUN" ]; then gh api -X POST "repos/$GH_REPO/actions/runs/$RUN/rerun-failed-jobs"; fi
