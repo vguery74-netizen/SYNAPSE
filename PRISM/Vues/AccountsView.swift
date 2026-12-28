@@ -181,6 +181,13 @@ struct AccountPane: View {
     var onOperations: () -> Void
     var onClose: () -> Void
 
+    /// Laissé de côté par la vue choisie, et non suivi à part.
+    private var isAside: Bool { ledger.hiddenAccountIDs.contains(account.id) }
+    private var apartNote: String {
+        isAside ? "Compte commun ou d'un autre titulaire : il ne compte pas dans la vue « Mes comptes »."
+                : "Compte d'un enfant ou d'un proche : il ne compte dans aucun total du foyer."
+    }
+
     private var upcoming: [(recurrence: Recurrence, date: String)] {
         var list: [(recurrence: Recurrence, date: String)] = []
         for recurrence in ledger.recurrences where recurrence.accountID == account.id || recurrence.destinationID == account.id {
@@ -213,7 +220,7 @@ struct AccountPane: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             HStack(spacing: 6) {
-                if isApart { Pill(text: ledger.hiddenAccountIDs.contains(account.id) ? "hors de cette vue" : "suivi à part") }
+                if isApart { Pill(text: isAside ? "hors de cette vue" : "suivi à part") }
                 if let last = activity.lastCleared { Pill(text: "pointé au " + Formats.day(last), tone: .good) }
                 if activity.uncleared > 0 { Pill(text: "\(activity.uncleared) à pointer", tone: .warn) }
             }
@@ -222,8 +229,7 @@ struct AccountPane: View {
                 Button("Modifier…", action: onEdit)
             }
             if isApart {
-                Text(ledger.hiddenAccountIDs.contains(account.id) ? "Compte commun ou d'un autre titulaire : il ne compte pas dans la vue « Mes comptes »."
-                     : "Compte d'un enfant ou d'un proche : il ne compte dans aucun total du foyer.")
+                Text(apartNote)
                     .font(.caption).foregroundStyle(.secondary)
             }
             if let store {
@@ -265,6 +271,11 @@ struct AccountEditor: View {
 
     /// À qui est ce compte. Le titulaire désigné dans les profils ou un suivi à part ne se change pas ici.
     private var holding: AccountHolding? { store.database?.holdings(viewer: store.session)[account.id] }
+    private var isCommon: Bool {
+        if let commonChoice { return commonChoice }
+        if let holding { return holding == .common }
+        return Database.soundsCommon(account.name)
+    }
     private var canBeCommon: Bool {
         guard store.isAdmin, store.database?.accountOwners[account.id] == nil else { return false }
         return holding != .apart
@@ -300,8 +311,7 @@ struct AccountEditor: View {
                 }
                 if canBeCommon {
                     Section {
-                        Toggle("Compte commun", isOn: Binding(get: { commonChoice ?? holding.map { $0 == .common } ?? Database.soundsCommon(account.name) },
-                                                              set: { commonChoice = $0 }))
+                        Toggle("Compte commun", isOn: Binding(get: { isCommon }, set: { commonChoice = $0 }))
                     } footer: {
                         Text("Un compte commun ne compte pas dans la vue « Mes comptes », celle qui s'ouvre par défaut.")
                     }

@@ -236,6 +236,17 @@ struct OperationsView: View {
         return text.prefix(1).uppercased() + text.dropFirst()
     }
 
+    /// Ce que la vue choisie ne montre pas.
+    private func asideNote(_ count: Int) -> String {
+        let names: String = ledger.hiddenAccounts.map { $0.name }.joined(separator: ", ")
+        return "\(countLabel(count)) hors de cette vue (\(names)). Changez de vue en haut de la fenêtre pour tout voir."
+    }
+
+    private func apartNote(isAside: Bool) -> String {
+        if isAside { return "Ce compte est hors de la vue « Mes comptes » : ces totaux ne concernent que lui." }
+        return "Compte suivi à part : ces totaux ne concernent que lui et n'entrent dans aucun calcul du foyer."
+    }
+
     private func countLabel(_ count: Int) -> String {
         count == 1 ? "1 opération" : "\(count) opérations"
     }
@@ -245,9 +256,10 @@ struct OperationsView: View {
         let filter = filter(for: period)
         // La liste suit la vue choisie, sauf quand on demande un compte précis ou les paiements d'une charge.
         let aside = ledger.hiddenAccountIDs
-        let showsAside = aside.isEmpty || focus != nil || (accountFilter.map { aside.contains($0) } ?? false)
-        let found = filter.apply(to: ledger.flows) { ledger.accountName($0) }
-        let shown = showsAside ? found : found.filter { !aside.contains($0.accountID) }
+        let asksAside: Bool = accountFilter.map { aside.contains($0) } ?? false
+        let showsAside: Bool = aside.isEmpty || focus != nil || asksAside
+        let found: [Flow] = filter.apply(to: ledger.flows) { ledger.accountName($0) }
+        let shown: [Flow] = showsAside ? found : found.filter { !aside.contains($0.accountID) }
         let leftAside = found.count - shown.count
         // Les comptes suivis à part (enfant, proche) restent hors des totaux, sauf quand on regarde l'un d'eux.
         let apart = ledger.separateAccountIDs
@@ -282,13 +294,12 @@ struct OperationsView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 } else if countsApart {
-                    Text(showsAside && !aside.isEmpty ? "Ce compte est hors de la vue « Mes comptes » : ces totaux ne concernent que lui."
-                         : "Compte suivi à part : ces totaux ne concernent que lui et n'entrent dans aucun calcul du foyer.")
+                    Text(apartNote(isAside: showsAside && !aside.isEmpty))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
                 if leftAside > 0 {
-                    Text(countLabel(leftAside) + " d'un autre compte (" + ledger.hiddenAccounts.map { $0.name }.joined(separator: ", ") + ") hors de cette vue. Changez de vue en haut de la fenêtre pour les voir.")
+                    Text(asideNote(leftAside))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
