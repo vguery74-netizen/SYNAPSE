@@ -1,0 +1,38 @@
+{
+  "name": "synapse",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "test": "vitest run",
+    "tauri": "tauri",
+    "ia": "mkdir -p src-tauri/binaries && xcrun swiftc -O -target arm64-apple-macos26.0 src-tauri/ia/main.swift -o src-tauri/binaries/synapse-ia-aarch64-apple-darwin",
+    "budget": "mkdir -p src-tauri/binaries && xcrun swiftc -O -suppress-warnings -swift-version 5 -default-isolation MainActor -enable-upcoming-feature MemberImportVisibility -enable-upcoming-feature InferIsolatedConformances -enable-upcoming-feature NonisolatedNonsendingByDefault -target arm64-apple-macos26.0 ../PRISM/Modele/*.swift src-tauri/budget/main.swift -o src-tauri/binaries/synapse-budget-aarch64-apple-darwin",
+    "modules": "npm run ia && npm run budget && npm run mac && npm run github && npm run kobo",
+    "github": "sh src-tauri/github/telecharger.sh",
+    "mac": "mkdir -p src-tauri/binaries && xcrun swiftc -O -target arm64-apple-macos26.0 src-tauri/mac/main.swift -o src-tauri/binaries/synapse-mac-aarch64-apple-darwin",
+    "kobo": "sh ../KOBO/construire.sh"
+  },
+  "dependencies": {
+    "@fontsource-variable/outfit": "^6.0.0",
+    "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/plugin-autostart": "^2.7.0",
+    "lucide-react": "^1.96.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@tauri-apps/cli": "^2.13.1",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vite-plugin-singlefile": "^2.3.4",
+    "vitest": "^5.1.2"
+  }
+}

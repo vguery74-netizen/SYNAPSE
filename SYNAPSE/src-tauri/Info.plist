@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>SYNAPSE affiche vos rendez-vous d'aujourd'hui et de demain. Rien n'est modifié ni envoyé.</string>
+	<key>NSRemovableVolumesUsageDescription</key>
+	<string>SYNAPSE lit la bibliothèque de votre Kobo, et Kobo Manager y range vos livres quand vous le demandez.</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>SYNAPSE affiche le nombre de mails non lus, avec leur expéditeur et leur objet. Le contenu n'est pas lu.</string>
+</dict>
+</plist>

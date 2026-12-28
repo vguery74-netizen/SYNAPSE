@@ -1,0 +1,139 @@
+# Teste SYNAPSE et produit l'app Mac (puce Apple), prête à installer.
+# Une branche est vérifiée sur Linux. Le Mac ne sert qu'une fois, sur `main`. Aucune version n'est créée si un contrôle échoue.
+# Sur `main`, la version est rangée dans les « Releases » du dépôt : c'est là que SYNAPSE cherche ses mises à jour.
+name: SYNAPSE
+on:
+  push:
+    branches: ["claude/**", "main"]
+    paths: ["SYNAPSE/**", "PRISM/Modele/**", "KOBO/**", ".github/workflows/synapse.yml"]
+  workflow_dispatch:
+permissions: { contents: read }
+jobs:
+  controle:
+    if: github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults: { run: { working-directory: SYNAPSE } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: SYNAPSE/package-lock.json }
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: python3 -W ignore ../KOBO/test/essais.py
+  build:
+    # Sur une branche, seulement à la demande : utile quand le code propre au Mac change.
+    if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
+    runs-on: macos-26
+    timeout-minutes: 30
+    defaults: { run: { working-directory: SYNAPSE } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: SYNAPSE/package-lock.json }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            SYNAPSE/src-tauri/target
+          key: synapse-${{ runner.arch }}-${{ hashFiles('SYNAPSE/src-tauri/Cargo.lock') }}
+      # Les versions 12 à 22 viennent de l'ancien dépôt : la numérotation reprend à 101.
+      - run: echo "SYNAPSE_BUILD=$((GITHUB_RUN_NUMBER + 100))" >> "$GITHUB_ENV"
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: npm run modules
+      - run: cargo test --release --locked --manifest-path src-tauri/Cargo.toml
+      - run: npm run tauri build -- --bundles app
+      - name: Démarrage de l'app
+        run: |
+          APP=src-tauri/target/release/bundle/macos/SYNAPSE.app
+          codesign --force --deep --sign - "$APP"
+          codesign --verify --deep "$APP"
+          "$APP/Contents/MacOS/synapse" > /tmp/synapse.log 2>&1 &
+          PID=$!
+          sleep 12
+          kill -0 $PID || { cat /tmp/synapse.log; exit 1; }
+          ls -l "$HOME/Library/Application Support/Synapse/"
+          screencapture -x /tmp/synapse.png || true
+          # Une vignette de l'écran dans le journal : on voit le rendu sans rien télécharger.
+          sips -s format jpeg -s formatOptions 40 -Z 1000 /tmp/synapse.png --out /tmp/synapse.jpg >/dev/null || true
+          base64 -i /tmp/synapse.jpg | tr -d '\n' | fold -w 900 | sed 's/^/VIGNETTE /' || true
+          kill $PID
+      - name: Module Budget
+        run: |
+          BUDGET=src-tauri/target/release/bundle/macos/SYNAPSE.app/Contents/MacOS/synapse-budget
+          "$BUDGET"; echo
+          echo '{"abîmé' > /tmp/abime.json
+          "$BUDGET" --donnees /tmp/abime.json; echo
+      - name: Module Mac
+        run: |
+          MAC=src-tauri/target/release/bundle/macos/SYNAPSE.app/Contents/MacOS/synapse-mac
+          plutil -p src-tauri/target/release/bundle/macos/SYNAPSE.app/Contents/Info.plist | grep UsageDescription
+          for m in agenda mail; do "$MAC" $m | tee /tmp/m.json; echo; grep -q '"state":"' /tmp/m.json; done
+          /usr/bin/shortcuts list --folder-name Maison || echo "Pas de dossier Maison : code $?"
+          for u in $(grep -oE 'https://[^"]+' src/config.ts | grep -E 'rss|feed'); do echo "$u : $(curl -sSL --compressed --max-time 15 -A 'Mozilla/5.0 (Macintosh) SYNAPSE' -o /tmp/f.xml -w '%{http_code}' "$u" || true), $(grep -oE '<(item|entry)[ >]' /tmp/f.xml | wc -l) titres"; done
+      - name: Kobo Manager
+        run: |
+          APP="$PWD/src-tauri/target/release/bundle/macos/SYNAPSE.app/Contents/MacOS"
+          python3 -W ignore ../KOBO/test/essais.py "$APP/synapse-kobo"
+          ls -l "$APP"
+          # Une fausse Kobo : le widget la lit sans changer un seul fichier.
+          export KOBO_PATH=/tmp/KOBOessai
+          python3 ../KOBO/test/fabrique.py "$KOBO_PATH"
+          etat() { find "$KOBO_PATH" -type f -exec shasum {} + | sort; }
+          etat > /tmp/avant.txt
+          "$APP/synapse-mac" kobo | tee /tmp/kobo.json; echo
+          grep -q '"percent":42' /tmp/kobo.json
+          etat | diff /tmp/avant.txt -
+          env -u KOBO_PATH "$APP/synapse-mac" kobo | grep '"closed"'
+          # La vraie fenêtre, ouverte comme par un clic.
+          SYNAPSE_ESSAI_KOBO=1 "$APP/synapse" > /tmp/k.log 2>&1 &
+          PID=$!
+          sleep 20
+          cat /tmp/k.log
+          pgrep -x synapse-kobo
+          lsof -nP -iTCP -sTCP:LISTEN | grep -i synapse || echo "AUCUN PORT"
+          screencapture -x /tmp/kobo.png
+          sips -s format jpeg -s formatOptions 45 -Z 1000 /tmp/kobo.png --out /tmp/kobo.jpg >/dev/null
+          base64 -i /tmp/kobo.jpg | tr -d '\n' | fold -w 900 | sed 's/^/KOBOVUE /'
+          # SYNAPSE tuée d'un coup : le service doit s'arrêter seul.
+          kill -9 $PID; sleep 8
+          if pgrep -x synapse-kobo; then echo "Le service tourne encore"; exit 1; fi
+      - name: Module d'IA
+        run: |
+          IA=src-tauri/target/release/bundle/macos/SYNAPSE.app/Contents/MacOS/synapse-ia
+          "$IA" --etat
+          # Le Mac de GitHub n'a pas Apple Intelligence : on vérifie que le module démarre et le dit proprement.
+      - name: Outil de GitHub
+        run: |
+          GH=src-tauri/target/release/bundle/macos/SYNAPSE.app/Contents/MacOS/gh
+          "$GH" --version
+          # La connexion sans Terminal : l'outil doit donner un code. Il n'est ni utilisé ni écrit ici.
+          export GH_CONFIG_DIR="$(mktemp -d)" GH_PROMPT_DISABLED=1 NO_COLOR=1
+          "$GH" auth login --hostname github.com --git-protocol https --web --skip-ssh-key < /dev/null > /dev/null 2> /tmp/login.txt &
+          PID=$!; sleep 8; kill $PID || true
+          sed -E 's/[A-Z0-9]{4}-[A-Z0-9]{4}/XXXX-XXXX/' /tmp/login.txt
+          grep -qE '(^| )[A-Z0-9]{4}-[A-Z0-9]{4}( |$)' /tmp/login.txt
+      - name: Archive
+        run: ditto -c -k --keepParent src-tauri/target/release/bundle/macos/SYNAPSE.app SYNAPSE.zip
+      - uses: actions/upload-artifact@v4
+        with: { name: SYNAPSE, path: SYNAPSE/SYNAPSE.zip, retention-days: 7 }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: capture, path: /tmp/synapse.png, if-no-files-found: ignore }
+  # Le droit d'écrire n'est donné qu'à cette étape, qui n'exécute rien du dépôt.
+  version:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: { contents: write }
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: SYNAPSE }
+      - env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}" }
+        run: N=$((GITHUB_RUN_NUMBER + 100)); gh release create "synapse-$N" SYNAPSE.zip --target "$GITHUB_SHA" --title "SYNAPSE $N" --notes "App Mac, puce Apple."

@@ -1,0 +1,78 @@
+# SYNAPSE
+
+Le cerveau central du Mac : un point d'entrée unique pour ouvrir apps, adresses web, scripts et routines.
+
+## Ouvrir l'aperçu ou l'app
+
+- Aperçu dans un navigateur, sans rien lancer : `npm install`, puis `npm run dev`.
+- App Mac, en développement : installer Rust (rustup.rs) et les outils Xcode, puis `npm run tauri dev`.
+- Fichier d'installation : `npm run tauri build`. Sur GitHub, l'action « SYNAPSE » produit l'app (puce Apple) à chaque envoi qui touche ce dossier.
+
+L'app n'est pas signée par un compte développeur Apple. Au premier lancement, macOS demande de l'autoriser dans Réglages Système, Confidentialité et sécurité.
+
+## Où est quoi
+
+| Fichier | Rôle |
+|---|---|
+| `src/brain.ts` | Le cerveau 3D : construction, rendu, impulsions, arcs |
+| `src/App.tsx` | Les deux modes, la recherche, les routines, les réglages |
+| `src/config.ts` | Le modèle de `config.json`, la recherche, la géométrie |
+| `src/backend.ts` | Le lien entre l'interface et le Mac |
+| `src-tauri/src/store.rs` | Lecture, écriture et contrôle de `config.json` |
+| `src/TextPanel.tsx` | Travailler un texte : résumer, reformuler, corriger |
+| `src/BudgetCard.tsx` | Le coup d'œil sur Budget |
+| `src-tauri/budget/main.swift` | Le module qui lit PRISM, compilé avec `PRISM/Modele` |
+| `src-tauri/ia/main.swift` | Le module qui interroge le modèle d'Apple, sur le Mac |
+| `src-tauri/src/ia.rs` | Le lien entre SYNAPSE et ce module |
+| `src-tauri/src/lib.rs` | Fenêtre, raccourci global, démarrage, barre des menus, lancements |
+
+Réglages : `~/Library/Application Support/Synapse/config.json`, lisible par vous seul.
+
+## Règles de sécurité
+
+- L'interface ne transmet qu'un identifiant d'outil. La cible est relue dans `config.json` et contrôlée côté Mac.
+- Aucune ligne de commande libre : apps et adresses passent par `open`, les scripts sont des fichiers existants.
+- Adresses limitées à `http` et `https`. Aucune connexion réseau faite par SYNAPSE.
+- L'IA est celle d'Apple, sur le Mac (macOS 26, Apple Intelligence activé). Elle ne reçoit que le texte collé, 5 000 caractères au plus ; ni texte ni réponse ne sont gardés.
+- Au survol de Budget, SYNAPSE lit les données de PRISM, sans jamais les modifier ni les copier, et n'en garde que le coup d'œil affiché. Il n'y a pas de verrouillage : choix de l'utilisateur, seul à utiliser ce Mac. Aucune autre donnée d'outil n'est lue.
+- Ne jamais mettre de mot de passe ou de clé dans `config.json`.
+
+## Écarts avec le cahier des charges
+
+- Angles de Comms (115) et Savoir (165) remplacés par 46 et 140 : les valeurs du fichier contredisaient le texte (Sud-Est et Sud-Ouest).
+- IA à 4 au lieu de 15, pour laisser la place à Comms.
+- Au départ, seulement Budget et Bourse : les outils et routines cités dans le cahier des charges sont des exemples, à ajouter par l'utilisateur.
+- Ajouts : préférence « Masquer après un lancement », icône des routines, clic droit pour modifier un outil.
+
+## Particularités du Mac
+
+- La fenêtre passe au-dessus du Dock et de la barre des menus (`cover_screen`).
+- Le moteur d'affichage est celui de Safari : une couleur doit sortir du rendu 3D avec une opacité suffisante, sinon rien ne s'affiche.
+
+## Tests
+
+`npm test` (interface) et `cargo test` dans `src-tauri` (partie Mac).
+
+## Mises à jour
+
+- Paramètres, « Mises à jour » : se connecter à GitHub une fois, puis « Rechercher » et « Installer et relancer ». Rien ne s'installe sans un clic.
+- L'outil officiel de GitHub (licence MIT) est livré dans l'app par `src-tauri/github/telecharger.sh`, qui vérifie la signature de GitHub. Il garde lui-même la clé de connexion ; SYNAPSE ne la lit pas.
+- Chaque fusion dans `main` qui touche SYNAPSE crée une version « synapse-N » dans les Releases du dépôt.
+- Contrôles avant remplacement : empreinte du fichier, intégrité et identifiant de l'app. L'ancienne version est gardée dans `~/Library/Application Support/Synapse/version-precedente.zip`.
+
+## Widgets et routines
+
+- Sept widgets en mode HUD : agenda, mail, maison, kobo, budget, bourse, actualités.
+- Clic droit sur un widget, ou Paramètres, « Widgets et actualités », « Déplacer et redimensionner » : glisser pour déplacer, tirer un bord ou un coin pour changer largeur et hauteur (au clavier : flèches, et Majuscule avec les flèches), masquer, ajouter. Les calculs sont dans `src/layout.ts` : grille de 12 points accrochée aux deux bords, jamais de superposition, recherche et dock toujours libres. La disposition est gardée dans `config.json`.
+- Agenda et mail : `src-tauri/mac/main.swift`, en lecture seule. macOS ne demande l'accès qu'après un clic sur « Activer ». Le contenu des mails n'est jamais lu.
+- Budget et bourse : le module de PRISM, sur les cours déjà relevés. Aucun téléchargement de cours.
+- Maison : les raccourcis rangés dans le dossier « Maison » de l'app Raccourcis, et seulement ceux-là. Aucune confirmation : n'y rangez pas l'ouverture d'une porte.
+- Actualités : seul widget qui utilise Internet, par des flux RSS en https.
+- Rien n'est écrit sur le disque : les données des widgets restent en mémoire et ne sont pas relues quand SYNAPSE est masqué.
+- Routine Matin : agenda, mails, budget et actualités mis en avant, avec un résumé assemblé sans IA. Elle ouvre Mail en arrière-plan si besoin.
+
+## Kobo
+
+- Kobo Manager (`KOBO/`) s'ouvre dans sa propre fenêtre. Son moteur et ses règles d'écriture sont ceux de la version 2.0 ; sauvegardes et réglages restent dans `~/Library/Application Support/Kobo Manager`.
+- `synapse-kobo` est fabriqué avec PyInstaller, figé par empreintes. Il écoute sur 127.0.0.1 le temps de la fenêtre, avec un jeton par lancement, et finit l'écriture en cours avant de s'arrêter.
+- Le widget lit la base sans rien y écrire. Ouvrir Kobo Manager peut en revanche réappliquer des collections en attente, après sauvegarde.

@@ -1,0 +1,35 @@
+# Compile l'application pour macOS et lance les tests à chaque envoi.
+# Sert à repérer une erreur de compilation avant qu'elle n'arrive sur le Mac.
+name: Compilation
+
+# Une seule vérification par livraison : celle de la branche de travail, avant sa fusion.
+# Ni la demande de fusion ni main ne relancent la même compilation, pour tenir dans le quota mensuel.
+on:
+  push:
+    branches: ["claude/**"]
+    # SYNAPSE est un projet à part : il a sa propre vérification.
+    paths-ignore: ["SYNAPSE/**", ".github/workflows/synapse.yml"]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Version de Xcode
+        run: |
+          ls /Applications | grep -i xcode || true
+          xcodebuild -version
+      - name: Compilation (macOS)
+        run: |
+          xcodebuild -project PRISM.xcodeproj -target PRISM -sdk macosx -configuration Debug build \
+            CODE_SIGNING_ALLOWED=NO MACOSX_DEPLOYMENT_TARGET=26.0
+      - name: Compilation de l'app Bourse (macOS)
+        run: |
+          xcodebuild -project PRISM.xcodeproj -target BOURSE -sdk macosx -configuration Debug build \
+            CODE_SIGNING_ALLOWED=NO MACOSX_DEPLOYMENT_TARGET=26.0
+      - name: Tests
+        run: |
+          xcodebuild -project PRISM.xcodeproj -scheme PRISM -destination 'platform=macOS' test \
+            CODE_SIGNING_ALLOWED=NO MACOSX_DEPLOYMENT_TARGET=26.0

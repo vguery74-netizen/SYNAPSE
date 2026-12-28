@@ -1,0 +1,7 @@
+{
+  "build": {
+    "beforeDevCommand": "npm run modules && npm run dev",
+    "beforeBuildCommand": "npm run modules && npm run build"
+  },
+  "bundle": { "externalBin": ["binaries/synapse-ia", "binaries/synapse-budget", "binaries/synapse-mac", "binaries/synapse-kobo", "binaries/gh"], "resources": { "binaries/gh-LICENSE.txt": "gh-LICENSE.txt" } }
+}

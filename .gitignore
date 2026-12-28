@@ -1,0 +1,15 @@
+# Réglages personnels de Xcode et produits de compilation
+xcuserdata/
+*.xcuserstate
+DerivedData/
+build/
+.DS_Store
+
+# Données personnelles : l'export de Balance ne doit JAMAIS être versionné
+balance-export*.json
+donnees.json
+
+# Moteur compilé de l'app web : reconstruit par Web/outils/build.sh
+*.wasm
+*.wasm.gz
+__pycache__/

@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>PRISM</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="PRISM">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#F6F5F8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0F0E14" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header id="bar">
+  <button id="back" aria-label="Retour" hidden></button>
+  <div class="gap"></div>
+  <div id="period"></div>
+</header>
+<main id="view"><div class="empty" id="boot">Démarrage…</div></main>
+<button id="primary" aria-label="Ajouter" hidden></button>
+<nav id="tabs" hidden>
+  <button data-tab="home" data-icon="home">Accueil</button>
+  <button data-tab="operations" data-icon="list">Opérations</button>
+  <button data-tab="budget" data-icon="budget">Budget</button>
+  <button data-tab="more" data-icon="more">Plus</button>
+</nav>
+<div id="sheet" hidden><div id="sheet-card" role="dialog" aria-modal="true"></div></div>
+<div id="toast" role="status" hidden></div>
+<div id="tour" role="dialog" aria-modal="true" aria-labelledby="tour-title" hidden>
+  <div id="tour-hole"></div>
+  <div id="tour-card">
+    <div id="tour-count"></div>
+    <h3 id="tour-title"></h3>
+    <p id="tour-text"></p>
+    <div class="tour-buttons"><button id="tour-skip">Passer</button><span></span><button id="tour-prev">Précédent</button><button id="tour-next">Suivant</button></div>
+  </div>
+</div>
+<input type="file" id="file" accept=".json,application/json" hidden>
+<script type="module" src="app.js"></script>
+</body>
+</html>

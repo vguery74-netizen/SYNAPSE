@@ -1,0 +1,18 @@
+import type { Event } from "./backend";
+import type { WidgetId } from "./config";
+import type { Data } from "./widgets";
+
+export const hour = (e: Event) => (e.allDay ? "Journée" : new Date(e.start * 1000).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }));
+
+/** Le résumé d'une routine : des chiffres lus, mis bout à bout. Aucune IA. */
+export function brief(data: Data, widgets: WidgetId[], now = new Date()): string {
+  const parts: string[] = [], n = (count: number, one: string, many: string) => (count === 0 ? null : `${count} ${count > 1 ? many : one}`);
+  if (widgets.includes("agenda") && data.agenda?.state === "ok") {
+    const today = (data.agenda.events ?? []).filter((e) => !e.tomorrow), next = today.find((e) => !e.allDay && e.start * 1000 > now.getTime());
+    parts.push(today.length ? `${n(today.length, "rendez-vous", "rendez-vous")} aujourd'hui${next ? `, le prochain à ${hour(next)}` : ""}` : "Aucun rendez-vous aujourd'hui");
+  }
+  if (widgets.includes("mail") && data.mail?.state === "ok") parts.push(n(data.mail.unread ?? 0, "mail non lu", "mails non lus") ?? "Aucun mail non lu");
+  if (widgets.includes("budget") && data.budget) parts.push(`${data.budget.lead} : ${data.budget.amount}`);
+  if (widgets.includes("bourse") && data.bourse) parts.push(`Bourse : ${data.bourse.value}`);
+  return parts.join(". ") + (parts.length ? "." : "");
+}
