@@ -21,10 +21,14 @@ jobs:
         run: |
           xcodebuild -project PRISM.xcodeproj -target PRISM -sdk macosx -configuration Release build SYMROOT=/tmp/sortie OBJROOT=/tmp/objets \
             ARCHS=arm64 ONLY_ACTIVE_ARCH=NO MACOSX_DEPLOYMENT_TARGET=26.0 CURRENT_PROJECT_VERSION=$GITHUB_RUN_NUMBER \
-            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO ENABLE_HARDENED_RUNTIME=YES -quiet
+            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= ENABLE_HARDENED_RUNTIME=YES -quiet
           APP=/tmp/sortie/Release/PRISM.app
+          # Les droits que Xcode donne à PRISM, sans celui de la mise au point.
+          codesign -d --entitlements /tmp/droits.plist --xml "$APP"
+          /usr/libexec/PlistBuddy -c "Delete :com.apple.security.get-task-allow" /tmp/droits.plist || true
+          codesign --force --sign - --options runtime --entitlements /tmp/droits.plist "$APP"
           codesign --verify --deep --strict "$APP"
-          codesign -d --entitlements - --xml "$APP" 2>/dev/null | plutil -p - | tee /tmp/droits.txt
+          codesign -d --entitlements /tmp/relus.plist --xml "$APP"; plutil -p /tmp/relus.plist | tee /tmp/droits.txt
           # L'identifiant et le bac à sable décident de l'endroit où sont les données : ils ne doivent jamais changer.
           [ "$(plutil -extract CFBundleIdentifier raw "$APP/Contents/Info.plist")" = "MyFrBudget.PRISM" ]
           for d in app-sandbox network.client files.user-selected.read-write; do grep -q "com.apple.security.$d" /tmp/droits.txt; done
