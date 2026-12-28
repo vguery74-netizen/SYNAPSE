@@ -53,7 +53,6 @@ export function App({ initial, notice }: { initial: Config; notice: string | nul
     const colors = Object.fromEntries(initial.lobes.map((l) => [l.id, l.color])) as Record<LobeId, string>;
     const b = new Brain(canvas.current!, colors);
     brain.current = b; setFlat(b.unavailable); b.onUnavailable = () => setFlat(true);
-    if (Brain.trial === "neuf") setTimeout(() => b.revive(), 3000);
     const size = () => b.resize(), move = (e: PointerEvent) => b.pointer(e.clientX, e.clientY), seen = () => (document.hidden ? b.stop() : b.start());
     const wake = () => b.start();
     addEventListener("focus", wake); addEventListener("resize", size); addEventListener("pointermove", move); document.addEventListener("visibilitychange", seen);

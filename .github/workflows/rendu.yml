@@ -1,4 +1,4 @@
-# Essai du rendu seul : le cerveau est-il visible à l'écran ? Compare des variantes. Ne fabrique aucune version.
+# Essai du rendu seul : le cerveau est-il visible à l'écran ? Avec et sans widgets. Ne fabrique aucune version.
 name: Rendu
 on: { push: { branches: ["claude/verif-*"] } }
 permissions: { contents: read }
@@ -17,7 +17,7 @@ jobs:
       - name: Mesure
         run: |
           D="$HOME/Library/Application Support/Synapse"; mkdir -p "$D"
-          for v in widgets simple couche opaque garde neuf; do
+          for v in widgets simple; do
             if [ $v = widgets ]; then rm -f "$D/config.json"; else echo '{"version":4,"widgets":[]}' > "$D/config.json"; fi
             SYNAPSE_ESSAI=$v src-tauri/target/release/bundle/macos/SYNAPSE.app/Contents/MacOS/synapse > /tmp/$v.log 2>&1 &
             PID=$!; sleep 16

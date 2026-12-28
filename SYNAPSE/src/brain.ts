@@ -142,10 +142,9 @@ export class Brain {
     const c = document.createElement("canvas");
     c.style.cssText = "position:absolute;inset:0;width:100%;height:100%;pointer-events:none"; c.setAttribute("aria-hidden", "true");
     this.host.replaceChildren(c); this.canvas = c; this.resize();
-    if (Brain.trial === "couche") c.style.transform = "translateZ(0)";
     const fail = () => { this.lost = true; setTimeout(() => { if (this.canvas === c && this.lost) this.revive(); }, 3000); };
     this.lost = false;
-    this.gl = c.getContext("webgl2", { alpha: Brain.trial !== "opaque", antialias: true, premultipliedAlpha: true, powerPreference: "low-power", preserveDrawingBuffer: Brain.trial === "garde" });
+    this.gl = c.getContext("webgl2", { alpha: true, antialias: true, premultipliedAlpha: true, powerPreference: "low-power" });
     this.unavailable = !this.gl;
     if (!this.gl) return;
     c.addEventListener("webglcontextlost", (e) => { e.preventDefault(); fail(); });
@@ -155,8 +154,6 @@ export class Brain {
   /** Repart d'une toile neuve quand l'ancienne n'est pas revenue. Après cinq essais, le rendu est déclaré indisponible. */
   revive() { if (++this.revivals > 5) { this.unavailable = true; this.host.replaceChildren(); this.onUnavailable?.(); return; } this.attach(); }
   onUnavailable: (() => void) | null = null;
-  /** Variante d'affichage, pour les essais automatiques seulement. */
-  static trial = "";
   private lost = false;
   private frames = 0; private rescues = 0; private seenAt = performance.now();
   /** WebKit peut oublier de rappeler une page chargée fenêtre masquée : si plus rien n'avance à l'écran, l'animation repart. */

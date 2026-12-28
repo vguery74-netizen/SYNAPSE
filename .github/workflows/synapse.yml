@@ -69,7 +69,10 @@ jobs:
           base64 -i /tmp/synapse2.jpg | tr -d '\n' | fold -w 900 | sed 's/^/VIGNETTEBIS /' || true
           cat /tmp/synapse.log
           kill $PID
-          # Le cerveau est vraiment dessiné : des images défilent, et le centre de l'écran est éclairé.
+          sips -s format bmp /tmp/synapse2.png --out /tmp/synapse2.bmp > /dev/null || true
+          # La carte graphique virtuelle de ces Mac n'affiche pas toujours le rendu 3D : on le signale, sans bloquer.
+          python3 essais/vue.py /tmp/synapse2.bmp || echo "::warning::Le cerveau n'est pas visible sur ce Mac de test"
+          # En revanche il doit être calculé : des images défilent, et leur centre est éclairé.
           grep '"frames"' /tmp/synapse.log | sed 's/^ESSAI //' | python3 -c 'import json,sys; s=json.load(sys.stdin); print(s); sys.exit(0 if s["frames"] > 5 and s["lit"] > 200 else "Le cerveau ne se dessine pas")'
       - name: Module Budget
         run: |
