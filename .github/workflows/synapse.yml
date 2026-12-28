@@ -70,7 +70,7 @@ jobs:
           cat /tmp/synapse.log
           kill $PID
           # Le cerveau est vraiment dessiné : des images défilent, et le centre de l'écran est éclairé.
-          grep ESSAI /tmp/synapse.log | sed 's/^ESSAI //' | python3 -c 'import json,sys; s=json.load(sys.stdin); print(s); sys.exit(0 if s["frames"] > 5 and s["lit"] > 200 else "Le cerveau ne se dessine pas")'
+          grep '"frames"' /tmp/synapse.log | sed 's/^ESSAI //' | python3 -c 'import json,sys; s=json.load(sys.stdin); print(s); sys.exit(0 if s["frames"] > 5 and s["lit"] > 200 else "Le cerveau ne se dessine pas")'
       - name: Module Budget
         run: |
           BUDGET=src-tauri/target/release/bundle/macos/SYNAPSE.app/Contents/MacOS/synapse-budget

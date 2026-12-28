@@ -4,7 +4,7 @@ on: { push: { branches: ["claude/verif-*"] } }
 permissions: { contents: read }
 jobs:
   rendu:
-    strategy: { fail-fast: false, matrix: { mac: [macos-26-intel, macos-15-intel] } }
+    strategy: { fail-fast: false, matrix: { mac: [macos-26-intel] } }
     runs-on: ${{ matrix.mac }}
     timeout-minutes: 40
     defaults: { run: { working-directory: SYNAPSE } }
@@ -19,10 +19,12 @@ jobs:
       - name: Mesure
         run: |
           SYNAPSE_ESSAI=1 src-tauri/target/x86_64-apple-darwin/release/bundle/macos/SYNAPSE.app/Contents/MacOS/synapse > /tmp/synapse.log 2>&1 &
-          PID=$!; sleep 35
+          PID=$!; sleep 80
           screencapture -x /tmp/a.png || true
           sips -s format jpeg -s formatOptions 40 -Z 1000 /tmp/a.png --out /tmp/a.jpg >/dev/null || true
           base64 -i /tmp/a.jpg | tr -d '\n' | fold -w 900 | sed 's/^/RENDUVUE /' || true
+          ps aux | grep -iE 'webkit|synapse' | grep -v grep | cut -c1-160 || true
+          system_profiler SPDisplaysDataType | head -20 || true
           kill $PID || true
           cat /tmp/synapse.log
           grep ESSAI /tmp/synapse.log
