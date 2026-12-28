@@ -62,6 +62,12 @@ jobs:
           # Une vignette de l'écran dans le journal : on voit le rendu sans rien télécharger.
           sips -s format jpeg -s formatOptions 40 -Z 1000 /tmp/synapse.png --out /tmp/synapse.jpg >/dev/null || true
           base64 -i /tmp/synapse.jpg | tr -d '\n' | fold -w 900 | sed 's/^/VIGNETTE /' || true
+          # Une deuxième vue plus tard : un Mac lent dessine le cerveau après la première.
+          sleep 25
+          screencapture -x /tmp/synapse2.png || true
+          sips -s format jpeg -s formatOptions 40 -Z 1000 /tmp/synapse2.png --out /tmp/synapse2.jpg >/dev/null || true
+          base64 -i /tmp/synapse2.jpg | tr -d '\n' | fold -w 900 | sed 's/^/VIGNETTEBIS /' || true
+          cat /tmp/synapse.log
           kill $PID
       - name: Module Budget
         run: |
