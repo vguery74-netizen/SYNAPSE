@@ -142,6 +142,23 @@ export class Brain {
     canvas.addEventListener("webglcontextrestored", () => { this.setup(); this.lost = false; });
   }
   private lost = false;
+  private frames = 0; private rescues = 0; private seenAt = performance.now();
+  /** WebKit peut oublier de rappeler une page chargée fenêtre masquée : si plus rien n'avance à l'écran, l'animation repart. */
+  watch() {
+    if (document.hidden || !this.raf || performance.now() - this.seenAt < 1500) return;
+    this.rescues++; this.stop(); this.start();
+    this.tick(performance.now());
+  }
+  /** L'état du rendu, pour les essais automatiques : images dessinées, et points éclairés au centre de l'écran. */
+  report() {
+    const base = { frames: this.frames, rescues: this.rescues, running: !!this.raf, hidden: document.hidden, lost: this.lost, unavailable: this.unavailable, size: [this.canvas.width, this.canvas.height, this.canvas.clientWidth, this.canvas.clientHeight], scale: +this.viewScale().toFixed(2) };
+    if (this.unavailable) return { ...base, lit: 0 };
+    const gl = this.gl, n = Math.min(400, this.canvas.width, this.canvas.height), px = new Uint8Array(n * n * 4);
+    this.draw(); gl.readPixels((this.canvas.width - n) >> 1, (this.canvas.height - n) >> 1, n, n, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    let lit = 0; for (let i = 3; i < px.length; i += 4) if (px[i] > 24) lit++;
+    const info = gl.getExtension("WEBGL_debug_renderer_info");
+    return { ...base, lit, error: gl.getError(), contextLost: gl.isContextLost(), gpu: String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER)) };
+  }
   private setup() {
     const gl = this.gl;
     const make = (v: string, f: string) => {
@@ -196,7 +213,7 @@ export class Brain {
     const p = CENTER[id], m = this.rot, q = [0, 1, 2].map((r) => m[r] * p[0] + m[r + 3] * p[1] + m[r + 6] * p[2]), s = this.viewScale() / (3.4 - q[2]);
     return { x: (0.5 + (q[0] * s * this.h) / this.w / 2) * this.w, y: (0.5 - (this.offY + q[1] * s) / 2) * this.h, depth: (q[2] + 1) / 2 };
   }
-  start() { if (!this.raf) { this.last = performance.now(); this.raf = requestAnimationFrame(this.tick); } }
+  start() { if (!this.raf) { this.seenAt = performance.now(); this.last = performance.now(); this.raf = requestAnimationFrame(this.tick); } }
   /** Plus aucun calcul tant que la fenêtre est masquée. */
   stop() { cancelAnimationFrame(this.raf); this.raf = 0; }
 
@@ -206,7 +223,7 @@ export class Brain {
     this.rot.set([cy, sx * sy, -cx * sy, 0, cx, sx, sy, -sx * cy, cx * cy]);
   }
   private tick = (now: number) => {
-    this.raf = requestAnimationFrame(this.tick);
+    cancelAnimationFrame(this.raf); this.raf = requestAnimationFrame(this.tick); this.frames++; this.seenAt = performance.now();
     const dt = Math.min(0.05, (now - this.last) / 1000); this.last = now; this.time += dt;
     const ease = (k: number) => 1 - Math.exp(-dt * k);
     this.vyaw *= Math.exp(-dt * 3); this.yaw += this.free ? this.vyaw * dt * 20 : this.still ? 0 : dt * 0.085;

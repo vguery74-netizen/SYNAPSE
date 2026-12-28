@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Orbit, Plus, Search, Settings, X } from "lucide-react";
 import { Brain } from "./brain";
-import { applySystem, hideWindow, isMac, launchTool, onShown, saveConfig } from "./backend";
+import { applySystem, hideWindow, isMac, launchTool, onShown, saveConfig, trace } from "./backend";
 import { magnify, newId, search, sectorSpots, targetProblem, WIDGETS, type Config, type Hit, type LobeId, type Mode, type Routine, type Tool, type ToolType } from "./config";
 import { Icon, ICONS } from "./icons";
 import { BudgetCard } from "./BudgetCard";
@@ -56,9 +56,10 @@ export function App({ initial, notice }: { initial: Config; notice: string | nul
     const size = () => b.resize(), move = (e: PointerEvent) => b.pointer(e.clientX, e.clientY), seen = () => (document.hidden ? b.stop() : b.start());
     const wake = () => b.start();
     addEventListener("focus", wake); addEventListener("resize", size); addEventListener("pointermove", move); document.addEventListener("visibilitychange", seen);
+    const watch = setInterval(() => b.watch(), 1000), probe = setTimeout(() => void trace(() => b.report()), 9000);
     void onShown(() => { b.start(); setQuery(""); input.current?.focus(); });
     void applySystem(initial.preferences).then((m) => m && say(m, "#F59E0B"));
-    return () => { b.stop(); removeEventListener("focus", wake); removeEventListener("resize", size); removeEventListener("pointermove", move); document.removeEventListener("visibilitychange", seen); };
+    return () => { clearInterval(watch); clearTimeout(probe); b.stop(); removeEventListener("focus", wake); removeEventListener("resize", size); removeEventListener("pointermove", move); document.removeEventListener("visibilitychange", seen); };
   }, [initial, say]);
 
   // Ce qui éclaire le cerveau : la recherche, sinon le survol, sinon le filtre du dock.
