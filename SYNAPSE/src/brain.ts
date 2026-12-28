@@ -116,9 +116,10 @@ export interface Projected { x: number; y: number; depth: number }
 
 export class Brain {
   /** Vrai quand la carte graphique ne permet pas le rendu 3D. */
-  readonly unavailable: boolean = false;
+  unavailable = false;
   onFrame: (() => void) | null = null;
-  private gl!: WebGL2RenderingContext;
+  private gl: WebGL2RenderingContext | null = null;
+  private canvas!: HTMLCanvasElement; private revivals = 0;
   private prog: Record<string, { p: WebGLProgram; u: Record<string, WebGLUniformLocation | null> }> = {};
   private vao: Record<string, WebGLVertexArrayObject> = {};
   private arcBuf!: WebGLBuffer;
@@ -133,14 +134,29 @@ export class Brain {
   private rot = new Float32Array(9); private w = 1; private h = 1;
   private still = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  constructor(private canvas: HTMLCanvasElement, colors: Record<LobeId, string>) {
-    const gl = canvas.getContext("webgl2", { alpha: true, antialias: true, premultipliedAlpha: true, powerPreference: "low-power" });
-    this.setColors(colors); this.resize(); this.matrix();
-    if (!gl) { this.unavailable = true; this.start(); return; }
-    this.gl = gl; this.setup(); this.start();
-    canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); this.lost = true; });
-    canvas.addEventListener("webglcontextrestored", () => { this.setup(); this.lost = false; });
+  constructor(private host: HTMLElement, colors: Record<LobeId, string>) {
+    this.setColors(colors); this.attach(); this.matrix(); this.start();
   }
+  /** Pose une toile neuve et prépare le rendu. Une panne de la carte graphique ne doit jamais empêcher le reste de l'écran de s'afficher. */
+  private attach() {
+    const c = document.createElement("canvas");
+    c.style.cssText = "position:absolute;inset:0;width:100%;height:100%;pointer-events:none"; c.setAttribute("aria-hidden", "true");
+    this.host.replaceChildren(c); this.canvas = c; this.resize();
+    if (Brain.trial === "couche") c.style.transform = "translateZ(0)";
+    const fail = () => { this.lost = true; setTimeout(() => { if (this.canvas === c && this.lost) this.revive(); }, 3000); };
+    this.lost = false;
+    this.gl = c.getContext("webgl2", { alpha: Brain.trial !== "opaque", antialias: true, premultipliedAlpha: true, powerPreference: "low-power", preserveDrawingBuffer: Brain.trial === "garde" });
+    this.unavailable = !this.gl;
+    if (!this.gl) return;
+    c.addEventListener("webglcontextlost", (e) => { e.preventDefault(); fail(); });
+    c.addEventListener("webglcontextrestored", () => { try { this.setup(); this.lost = false; } catch { fail(); } });
+    try { this.setup(); } catch { fail(); }
+  }
+  /** Repart d'une toile neuve quand l'ancienne n'est pas revenue. Après cinq essais, le rendu est déclaré indisponible. */
+  revive() { if (++this.revivals > 5) { this.unavailable = true; this.host.replaceChildren(); this.onUnavailable?.(); return; } this.attach(); }
+  onUnavailable: (() => void) | null = null;
+  /** Variante d'affichage, pour les essais automatiques seulement. */
+  static trial = "";
   private lost = false;
   private frames = 0; private rescues = 0; private seenAt = performance.now();
   /** WebKit peut oublier de rappeler une page chargée fenêtre masquée : si plus rien n'avance à l'écran, l'animation repart. */
@@ -151,20 +167,20 @@ export class Brain {
   }
   /** L'état du rendu, pour les essais automatiques : images dessinées, et points éclairés au centre de l'écran. */
   report() {
-    const base = { frames: this.frames, rescues: this.rescues, running: !!this.raf, hidden: document.hidden, lost: this.lost, unavailable: this.unavailable, size: [this.canvas.width, this.canvas.height, this.canvas.clientWidth, this.canvas.clientHeight], scale: +this.viewScale().toFixed(2) };
-    if (this.unavailable) return { ...base, lit: 0 };
-    const gl = this.gl, n = Math.min(400, this.canvas.width, this.canvas.height), px = new Uint8Array(n * n * 4);
+    const base = { frames: this.frames, rescues: this.rescues, revivals: this.revivals, running: !!this.raf, hidden: document.hidden, lost: this.lost, unavailable: this.unavailable, size: [this.canvas.width, this.canvas.height, this.canvas.clientWidth, this.canvas.clientHeight], scale: +this.viewScale().toFixed(2) };
+    if (this.unavailable || this.lost) return { ...base, lit: 0 };
+    const gl = this.gl!, n = Math.min(400, this.canvas.width, this.canvas.height), px = new Uint8Array(n * n * 4);
     this.draw(); gl.readPixels((this.canvas.width - n) >> 1, (this.canvas.height - n) >> 1, n, n, gl.RGBA, gl.UNSIGNED_BYTE, px);
     let lit = 0; for (let i = 3; i < px.length; i += 4) if (px[i] > 24) lit++;
     const info = gl.getExtension("WEBGL_debug_renderer_info");
     return { ...base, lit, error: gl.getError(), contextLost: gl.isContextLost(), gpu: String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER)) };
   }
   private setup() {
-    const gl = this.gl;
+    const gl = this.gl!;
     const make = (v: string, f: string) => {
       const p = gl.createProgram()!;
       for (const [type, src] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]] as const) {
-        const s = gl.createShader(type)!; gl.shaderSource(s, src); gl.compileShader(s);
+        const s = gl.createShader(type); if (!s) throw new Error("carte graphique indisponible"); gl.shaderSource(s, src); gl.compileShader(s);
         if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s) ?? "shader");
         gl.attachShader(p, s);
       }
@@ -205,7 +221,7 @@ export class Brain {
   drag(dx: number, dy: number) { this.yaw += dx * 0.006; this.vyaw = dx * 0.006; this.pitch = Math.max(-1.2, Math.min(1.2, this.pitch + dy * 0.006)); }
   zoomBy(delta: number) { this.zoomTo = Math.max(0.55, Math.min(3, this.zoomTo * Math.exp(-delta * 0.0015))); }
   resize() {
-    const dpr = Math.min(2, devicePixelRatio || 1); this.w = this.canvas.clientWidth || innerWidth; this.h = this.canvas.clientHeight || innerHeight;
+    const dpr = Math.min(2, devicePixelRatio || 1); this.w = this.host.clientWidth || innerWidth; this.h = this.host.clientHeight || innerHeight;
     this.canvas.width = Math.round(this.w * dpr); this.canvas.height = Math.round(this.h * dpr);
   }
   /** Position à l'écran du centre d'un lobe, avec la même projection que la carte graphique. */
@@ -240,7 +256,7 @@ export class Brain {
     this.onFrame?.();
   };
   private draw() {
-    const gl = this.gl, dpr = this.canvas.width / this.w;
+    const gl = this.gl!, dpr = this.canvas.width / this.w;
     gl.viewport(0, 0, this.canvas.width, this.canvas.height); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
     const use = (n: string) => {
       const { p, u } = this.prog[n]; gl.useProgram(p); gl.bindVertexArray(this.vao[n]);

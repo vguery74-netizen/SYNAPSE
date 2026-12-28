@@ -41,7 +41,7 @@ export function App({ initial, notice }: { initial: Config; notice: string | nul
   const [focus, setFocus] = useState<Routine | null>(null);
   const [editing, setEditing] = useState(false);
   const desk = useDesk(config, mode === "hud" && !zen), { loadAll } = desk;
-  const canvas = useRef<HTMLCanvasElement>(null), brain = useRef<Brain | null>(null), input = useRef<HTMLInputElement>(null), busy = useRef(false);
+  const canvas = useRef<HTMLDivElement>(null), brain = useRef<Brain | null>(null), input = useRef<HTMLInputElement>(null), busy = useRef(false);
   const lobe = useCallback((id: LobeId) => config.lobes.find((l) => l.id === id)!, [config]);
   const hits = useMemo(() => search(config, query), [config, query]);
 
@@ -52,7 +52,8 @@ export function App({ initial, notice }: { initial: Config; notice: string | nul
   useEffect(() => {
     const colors = Object.fromEntries(initial.lobes.map((l) => [l.id, l.color])) as Record<LobeId, string>;
     const b = new Brain(canvas.current!, colors);
-    brain.current = b; setFlat(b.unavailable);
+    brain.current = b; setFlat(b.unavailable); b.onUnavailable = () => setFlat(true);
+    if (Brain.trial === "neuf") setTimeout(() => b.revive(), 3000);
     const size = () => b.resize(), move = (e: PointerEvent) => b.pointer(e.clientX, e.clientY), seen = () => (document.hidden ? b.stop() : b.start());
     const wake = () => b.start();
     addEventListener("focus", wake); addEventListener("resize", size); addEventListener("pointermove", move); document.addEventListener("visibilitychange", seen);
@@ -129,7 +130,7 @@ export function App({ initial, notice }: { initial: Config; notice: string | nul
   return (
     <main className="fixed inset-0 overflow-clip" onContextMenu={(e) => { if (isMac) e.preventDefault(); }}>
       <div className="sky absolute inset-0" />
-      <canvas ref={canvas} role="img" aria-label="Cerveau neural en trois dimensions, en cinq lobes" className={`absolute inset-0 h-full w-full ${zen ? "cursor-grab active:cursor-grabbing" : ""}`} style={{ touchAction: "none" }}
+      <div ref={canvas} role="img" aria-label="Cerveau neural en trois dimensions, en cinq lobes" className={`absolute inset-0 h-full w-full ${zen ? "cursor-grab active:cursor-grabbing" : ""}`} style={{ touchAction: "none" }}
         onPointerDown={(e) => { if (zen) { drag.current = { x: e.clientX, y: e.clientY }; e.currentTarget.setPointerCapture(e.pointerId); } else if (searching && !query) closeSearch(); }}
         onPointerMove={(e) => { if (drag.current) { brain.current?.drag(e.clientX - drag.current.x, e.clientY - drag.current.y); drag.current = { x: e.clientX, y: e.clientY }; } }}
         onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }}

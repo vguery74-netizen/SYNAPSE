@@ -104,9 +104,11 @@ export async function openWidget(widget: string): Promise<void> { if (isMac) awa
 export interface KoboGlance { state: Access; books?: number; finished?: number; free?: number; reading?: { title: string; author: string; percent: number } }
 export async function koboGlance(): Promise<KoboGlance> { return isMac ? invoke("kobo_glance") : { state: "ok", books: 214, finished: 36, free: 21_400_000_000, reading: { title: "Livre fictif en cours", author: "Autrice fictive", percent: 42 } }; }
 
+/** Le nom de l'essai automatique en cours, vide en temps normal. */
+export async function trial(): Promise<string> { return isMac ? invoke<string>("trial").catch(() => "") : ""; }
 /** Pendant un essai automatique seulement : écrit l'état du rendu dans le journal. */
 export async function trace(state: () => object): Promise<void> {
-  if (!isMac || !(await invoke<boolean>("is_trial"))) return;
+  if (!isMac || !(await trial())) return;
   let text; try { text = JSON.stringify(state()); } catch (e) { text = String(e); }
   await invoke("trace", { text });
 }

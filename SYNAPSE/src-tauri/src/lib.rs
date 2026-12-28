@@ -51,11 +51,11 @@ fn launch(app: AppHandle, id: String) -> Result<(), String> {
     }
 }
 
-/// Vrai pendant un essai automatique. Hors essai, rien n'est écrit.
+/// Le nom de l'essai automatique en cours, vide en temps normal. Hors essai, rien n'est écrit.
 #[tauri::command]
-fn is_trial() -> bool { std::env::var_os("SYNAPSE_ESSAI").is_some() }
+fn trial() -> String { std::env::var("SYNAPSE_ESSAI").unwrap_or_default() }
 #[tauri::command]
-fn trace(text: String) { if is_trial() { eprintln!("ESSAI {}", text.chars().take(2000).collect::<String>()); } }
+fn trace(text: String) { if !trial().is_empty() { eprintln!("ESSAI {}", text.chars().take(2000).collect::<String>()); } }
 
 #[tauri::command]
 fn hide_window(app: AppHandle) { hide(&app) }
@@ -140,7 +140,7 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show(app)))
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None))
         .plugin(tauri_plugin_global_shortcut::Builder::new().with_handler(|app, _, e| if e.state == ShortcutState::Pressed { toggle(app) }).build())
-        .invoke_handler(tauri::generate_handler![load_config, save_config, launch, hide_window, is_trial, trace, apply_preferences, ia::ai_run, ia::ai_stop, ia::copy_text, budget::budget_glance, budget::stock_glance,
+        .invoke_handler(tauri::generate_handler![load_config, save_config, launch, hide_window, trial, trace, apply_preferences, ia::ai_run, ia::ai_stop, ia::copy_text, budget::budget_glance, budget::stock_glance,
             widgets::kobo_glance, widgets::agenda_glance, widgets::mail_glance, widgets::home_scenes, widgets::home_run, widgets::news, widgets::open_article, widgets::open_mail, widgets::open_widget,
             update::update_status, update::update_check, update::update_install, update::update_restore, update::update_login, update::update_login_stop])
         .manage(ia::Running::default())

@@ -3,7 +3,8 @@ import "@fontsource-variable/outfit";
 import "./styles.css";
 import { App } from "./App";
 import { isMac, loadConfig } from "./backend";
-import { trace } from "./backend";
+import { trace, trial } from "./backend";
+import { Brain } from "./brain";
 
 // Pendant un essai automatique seulement : des repères et les erreurs de la page, écrits dans le journal.
 void trace(() => ({ step: "page", at: Math.round(performance.now()), hidden: document.hidden, size: [innerWidth, innerHeight] }));
@@ -13,4 +14,4 @@ for (const s of [3, 20, 60]) setTimeout(() => void trace(() => ({ step: `${s} s`
 
 
 document.documentElement.classList.toggle("mac", isMac);
-loadConfig().then(({ config, notice }) => createRoot(document.getElementById("root")!).render(<App initial={config} notice={notice} />));
+trial().then((t) => { Brain.trial = t; return loadConfig(); }).then(({ config, notice }) => createRoot(document.getElementById("root")!).render(<App initial={config} notice={notice} />));
