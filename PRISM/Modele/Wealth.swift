@@ -41,6 +41,21 @@ nonisolated struct WealthPoint: Identifiable, Equatable, Sendable {
     var id: String { week }
     var net: Double { cash + savings + investments + assets - debts }
 
+    /// Le même relevé, sans certains comptes : leur solde à cette date, ou leur valeur relevée pour un placement.
+    func without(_ hidden: Set<String>, of database: Database) -> WealthPoint {
+        var copy = self
+        for account in database.accounts where hidden.contains(account.id) {
+            if account.isInvestment {
+                copy.investments -= accounts[account.id] ?? 0
+                copy.accounts[account.id] = nil
+            } else {
+                let balance = database.flows.reduce(account.start) { $0 + ($1.accountID == account.id && $1.date <= savedOn ? $1.signedAmount : 0) }
+                if account.isSavings { copy.savings -= balance } else { copy.cash -= balance }
+            }
+        }
+        return copy
+    }
+
     static let sheet = "WealthHistory"
     static let columns = ["id", "savedOn", "cash", "savings", "investments", "assets", "debts", "accounts"]
 

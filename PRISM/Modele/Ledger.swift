@@ -102,8 +102,12 @@ nonisolated struct Ledger: Sendable {
     /// Enveloppes applicables à une période, d'après sa clé.
     private var budgetVersions: [String: BudgetConfig]
     private var legacyBudget: BudgetConfig
-    /// Comptes suivis à part (enfant, proche) : hors des totaux du foyer.
+    /// Comptes hors des totaux : suivis à part (enfant, proche), ou laissés de côté par la vue choisie.
     var separateAccountIDs: Set<String>
+    /// Parmi eux, ceux que la vue laisse de côté : compte commun, compte d'un autre membre (voir `ViewScope`).
+    let hiddenAccountIDs: Set<String>
+    /// Toutes les charges fixes, même celles que la vue laisse de côté : pour retrouver une charge liée.
+    private let allRecurrences: [Recurrence]
     private var holdings: [Holding]
     private var trades: [Trade]
     private var lastQuotes: [String: (date: String, price: Double)]
@@ -117,7 +121,8 @@ nonisolated struct Ledger: Sendable {
     private var balancesToDate: [String: Double]
     private var accountNames: [String: String]
 
-    init(database: Database, today: String) {
+    /// `hiding` : les comptes que la vue laisse de côté. Vide, les calculs portent sur tout le foyer.
+    init(database: Database, today: String, hiding: Set<String> = []) {
         let sortedFlows = database.flows.sorted { lhs, rhs in
             if lhs.date != rhs.date { return lhs.date > rhs.date }
             return lhs.id > rhs.id
@@ -151,9 +156,15 @@ nonisolated struct Ledger: Sendable {
         self.balancesToDate = balances
         self.accountNames = names
         let separate = database.separateAccountIDs
-        self.separateAccountIDs = separate
+        self.separateAccountIDs = separate.union(hiding)
+        self.hiddenAccountIDs = hiding.subtracting(separate)
         self.periods = database.periodEngine(today: today)
-        self.recurrences = database.recurrences
+        self.allRecurrences = database.recurrences
+        // Une charge d'un compte laissé de côté n'est pas la mienne ; un virement qui touche un de mes comptes, si.
+        self.recurrences = hiding.isEmpty ? database.recurrences : database.recurrences.filter { recurrence in
+            let sides = [recurrence.accountID, recurrence.kind == .transfer ? recurrence.destinationID : nil].compactMap { $0 }
+            return sides.isEmpty || sides.contains { !hiding.contains($0) }
+        }
         let learned = database.learnedLabels
         self.learnedLabels = learned
         self.matching = RecurrenceMatching(flows: sortedFlows.filter { !separate.contains($0.accountID) },
@@ -161,7 +172,7 @@ nonisolated struct Ledger: Sendable {
         self.plan = DuePlan(engine: self.periods, shifts: database.recurrenceShifts, closures: database.closures)
         self.loans = database.loans
         self.propertyReports = PropertyReport.all(properties: database.properties, loans: database.loans, today: today)
-        self.goals = database.goals
+        self.goals = hiding.isEmpty ? database.goals : database.goals.filter { goal in !(goal.accountID.map { hiding.contains($0) } ?? false) }
         self.contracts = database.contracts
         self.reserveConfig = database.reserveConfig
         self.payslips = database.payslips
@@ -189,7 +200,8 @@ nonisolated struct Ledger: Sendable {
         self.lastQuotes = database.lastQuotes
         self.quoteSeries = database.quoteSeries
         self.cashAdjustments = database.cashAdjustments
-        self.wealthHistory = database.wealthHistory
+        self.wealthHistory = hiding.isEmpty ? database.wealthHistory
+            : database.wealthHistory.map { $0.without(hiding.subtracting(separate), of: database) }
         var values: [String: Double] = [:]
         for portfolio in portfolios where portfolio.isFullyPriced && !portfolio.lines.isEmpty {
             values[portfolio.id] = portfolio.value
@@ -200,7 +212,7 @@ nonisolated struct Ledger: Sendable {
     /// Les opérations du foyer, chacune avec le jour sous lequel elle compte dans les synthèses par période :
     /// le paiement d'une charge fixe suit la période de son échéance, une opération déplacée à la main suit ce choix.
     var periodFlows: [Flow] {
-        memo.value("periodFlows") { plan.attributed(householdFlows, matching: matching, recurrences: recurrences) }
+        memo.value("periodFlows") { plan.attributed(householdFlows, matching: matching, recurrences: allRecurrences) }
     }
 
     // MARK: Calendrier unique
@@ -232,7 +244,7 @@ nonisolated struct Ledger: Sendable {
 
     /// La période où compte une opération.
     func countedPeriod(of flow: Flow) -> Period {
-        let recurrence = matching.byFlow[flow.id].flatMap { id in recurrences.first { $0.id == id } }
+        let recurrence = matching.byFlow[flow.id].flatMap { self.recurrence(id: $0) }
         return plan.countedPeriod(of: flow, slot: matching.slotByFlow[flow.id], recurrence: recurrence)
     }
 
@@ -247,7 +259,21 @@ nonisolated struct Ledger: Sendable {
     }
 
     var separateAccounts: [Account] {
-        accounts.filter { separateAccountIDs.contains($0.id) }
+        accounts.filter { separateAccountIDs.contains($0.id) && !hiddenAccountIDs.contains($0.id) }
+    }
+
+    /// Comptes laissés de côté par la vue choisie : ils existent, mais ne comptent pas ici.
+    var hiddenAccounts: [Account] {
+        accounts.filter { hiddenAccountIDs.contains($0.id) }
+    }
+
+    /// Une charge fixe par son identifiant, que la vue la montre ou non.
+    func recurrence(id: String) -> Recurrence? { allRecurrences.first { $0.id == id } }
+
+    /// Les opérations du foyer entier, quelle que soit la vue : la déclaration d'impôt ne dépend pas de l'écran.
+    private var declaredFlows: [Flow] {
+        let apart = separateAccountIDs.subtracting(hiddenAccountIDs)
+        return apart.isEmpty ? flows : flows.filter { !apart.contains($0.accountID) }
     }
 
     /// Par compte : ce que ses objectifs disent avoir mis de côté au-delà de son solde.
@@ -319,7 +345,7 @@ nonisolated struct Ledger: Sendable {
     func taxReport(year: String) -> TaxYearReport {
         memo.value("tax|" + year) { () -> TaxYearReport in
             TaxYearReport(year: year, household: taxHousehold, payslips: payslips,
-                          declared: declaredIncomes[year], flows: householdFlows)
+                          declared: declaredIncomes[year], flows: declaredFlows)
         }
     }
 
@@ -343,8 +369,7 @@ nonisolated struct Ledger: Sendable {
 
     /// La charge fixe qui porte ce que je paie pour ce prêt.
     func charge(of loan: Loan) -> Recurrence? {
-        guard let id = loan.details.recurrenceID else { return nil }
-        return recurrences.first { $0.id == id }
+        loan.details.recurrenceID.flatMap { recurrence(id: $0) }
     }
 
     var hasSharing: Bool { !sharingVersions.isEmpty || legacySharing != nil }

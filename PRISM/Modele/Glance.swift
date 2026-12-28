@@ -103,7 +103,7 @@ nonisolated struct StockGlance: Codable, Equatable, Sendable {
     }
 
     private static func percent(_ ratio: Double) -> String {
-        let text = abs(ratio * 100).formatted(.number.precision(.fractionLength(1)).locale(Locale(identifier: "fr_FR")))
+        let text = String(format: "%.1f", abs(ratio * 100)).replacingOccurrences(of: ".", with: ",")
         return (ratio < 0 ? "−" : "+") + text + " %"
     }
 }

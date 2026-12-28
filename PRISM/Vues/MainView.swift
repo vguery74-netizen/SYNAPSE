@@ -224,6 +224,15 @@ struct MainView: View {
                             .help("Opérations reçues de l'iPhone, à vérifier")
                         }
                     }
+                    if store.scopes.count > 1 {
+                        ToolbarItem {
+                            Picker("Vue", selection: Binding(get: { store.scope }, set: { store.show($0) })) {
+                                ForEach(store.scopes) { Text($0.title).tag($0) }
+                            }
+                            .pickerStyle(.menu)
+                            .help("Les comptes pris en compte dans tous les écrans")
+                        }
+                    }
                     ToolbarItem {
                         Button {
                             showsSearch = true

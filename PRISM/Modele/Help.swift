@@ -163,8 +163,11 @@ nonisolated enum HelpLibrary {
 
         // Comptes, Patrimoine
         HelpTopic(id: "acc-absent", screen: "accounts", question: "Pourquoi un compte n'apparaît-il pas dans Comptes ?",
-                  answer: "Comptes ne liste que les comptes du foyer. Le compte d'un enfant ou d'un proche est suivi à part : vous le trouvez en bas de Patrimoine.",
+                  answer: "Il est peut-être plus bas dans la liste. Un compte commun, ou celui d'un autre membre du foyer, est rangé sous « Hors de cette vue ». Le compte d'un enfant ou d'un proche est sous « Suivis à part ».",
                   keywords: "manquant enfant à part", link: "wealth", linkTitle: "Ouvrir Patrimoine"),
+        HelpTopic(id: "acc-commun", screen: "accounts", question: "Pourquoi le compte commun n'est-il pas compté ?",
+                  answer: "PRISM s'ouvre sur vos comptes à vous : soldes, prévisions, budget, bilans et patrimoine ne comptent ni le compte commun, ni celui d'un autre membre du foyer. Le menu « Mes comptes », en haut de la fenêtre, permet de les ajouter. Un compte est reconnu commun d'après son titulaire ou son nom ; vous pouvez le changer dans sa fiche, avec « Compte commun ». L'impôt et le découpage des périodes ne changent pas avec la vue.",
+                  keywords: "joint commun vue mes comptes foyer conjoint total exclu"),
         HelpTopic(id: "acc-placement", screen: "accounts", question: "Comment un compte de placement est-il valorisé ?",
                   answer: "S'il est suivi ligne par ligne dans Portefeuille et que tous ses titres ont un cours, il vaut ses titres au dernier cours plus ses liquidités. Sinon, il vaut la valeur que vous avez saisie sur le compte.",
                   keywords: "valeur PEA assurance vie cours", link: "portfolio", linkTitle: "Ouvrir Portefeuille"),

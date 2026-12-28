@@ -34,7 +34,7 @@ for (name, place) in places {
             finish(Answer(error: "Les données de \(name) viennent d'une autre version. Mettez SYNAPSE à jour."))
         }
         isRead = true
-        let ledger = Ledger(database: database, today: Formats.todayISO())
+        let ledger = Ledger(database: database, today: Formats.todayISO(), hiding: database.hiddenAccountIDs(scope: .mine, viewer: nil))
         if !isStocks { finish(Answer(glance: BudgetGlance(ledger: ledger))) }
         if let stocks = StockGlance(ledger: ledger, source: name) { finish(Answer(stocks: stocks)) }
     } catch let error as CocoaError where error.code == .fileReadNoPermission {

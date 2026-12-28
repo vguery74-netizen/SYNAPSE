@@ -326,10 +326,16 @@ struct BalanceCurveModule: View {
                     .foregroundStyle(.secondary)
                     .padding(.top, 6)
             }
-            Text(curve.cut == nil ? "Comptes courants, hors épargne." : "Comptes courants, hors épargne. Le salaire de fin de période ouvre la suivante : il n'est pas compté.")
+            Text(scopeNote + (curve.cut == nil ? "" : " Le salaire de fin de période ouvre la suivante : il n'est pas compté."))
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
+    }
+
+    /// Les comptes que couvre la courbe, et ceux qu'elle laisse de côté.
+    private var scopeNote: String {
+        let apart = ledger.hiddenAccounts.filter { !$0.isInvestment && !$0.isSavings }.map { $0.name }
+        return "Comptes courants, hors épargne" + (apart.isEmpty ? "." : ". Non compté\(apart.count > 1 ? "s" : "") : " + apart.joined(separator: ", ") + ".")
     }
 
     private func perDay(_ curve: BalanceCurve, days: Int) -> String {

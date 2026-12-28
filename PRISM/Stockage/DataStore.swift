@@ -37,9 +37,21 @@ final class DataStore {
         #endif
     }
 
+    /// La vue des écrans. Toujours « Mes comptes » à l'ouverture de l'app et à l'entrée dans un profil.
+    private(set) var scope: ViewScope = .mine
+    /// Les vues proposées ; vide quand tous les comptes sont à la même personne.
+    var scopes: [ViewScope] { database?.viewScopes(viewer: session) ?? [] }
+
+    func show(_ scope: ViewScope) {
+        guard scope != self.scope else { return }
+        self.scope = scope
+        install(full)
+    }
+
     /// Entre dans un profil : les écrans ne montrent plus que ce qu'il voit.
     func enter(_ profile: Profile) {
         session = profile
+        scope = .mine
         forgetUndo()
         install(full)
     }
@@ -47,6 +59,7 @@ final class DataStore {
     /// Quitte le profil : retour à l'écran de choix. L'historique d'annulation ne suit pas d'un profil à l'autre.
     func leave() {
         session = nil
+        scope = .mine
         forgetUndo()
         install(full)
     }
@@ -93,8 +106,10 @@ final class DataStore {
         if let current = session { session = complete?.profiles.first { $0.id == current.id } }
         let visible: Database? = complete.map { data in session.map { data.scoped(to: $0) } ?? data }
         self.database = visible
+        // Une vue qui n'existe plus (un compte n'est plus commun, par exemple) rend la vue par défaut.
+        if scope != .mine, !scopes.contains(scope) { scope = .mine }
         if let visible {
-            ledger = Ledger(database: visible, today: Formats.todayISO())
+            ledger = Ledger(database: visible, today: Formats.todayISO(), hiding: visible.hiddenAccountIDs(scope: scope, viewer: session))
         } else {
             ledger = nil
         }
@@ -113,7 +128,9 @@ final class DataStore {
     private func recordWealthIfNeeded() {
         // Seule une vue complète des comptes donne un relevé de patrimoine juste.
         guard isAdmin, !needsProfile, var copy = full, let ledger, copy.needsWealthPoint(today: ledger.today) else { return }
-        copy.saveWealthPoint(ledger.wealthPoint)
+        // Le relevé enregistré porte sur tout le foyer, quelle que soit la vue à l'écran.
+        let whole = ledger.hiddenAccountIDs.isEmpty ? ledger : Ledger(database: copy, today: ledger.today)
+        copy.saveWealthPoint(whole.wealthPoint)
         guard (try? write(copy)) != nil else { return }
         install(copy)
     }

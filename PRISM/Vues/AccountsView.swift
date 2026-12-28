@@ -57,6 +57,7 @@ struct AccountsView: View {
                 group("Comptes courants et espèces", ledger.cashAccounts, byAccount, isApart: false)
                 group("Épargne", ledger.savingsAccounts, byAccount, isApart: false)
                 group("Placements", ledger.investmentAccounts, byAccount, isApart: false)
+                group("Hors de cette vue : commun ou autre titulaire", ledger.hiddenAccounts, byAccount, isApart: true)
                 group("Suivis à part", ledger.separateAccounts, byAccount, isApart: true)
                 if ledger.accounts.isEmpty {
                     Card(title: "Aucun compte") {
@@ -212,7 +213,7 @@ struct AccountPane: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             HStack(spacing: 6) {
-                if isApart { Pill(text: "suivi à part") }
+                if isApart { Pill(text: ledger.hiddenAccountIDs.contains(account.id) ? "hors de cette vue" : "suivi à part") }
                 if let last = activity.lastCleared { Pill(text: "pointé au " + Formats.day(last), tone: .good) }
                 if activity.uncleared > 0 { Pill(text: "\(activity.uncleared) à pointer", tone: .warn) }
             }
@@ -221,7 +222,8 @@ struct AccountPane: View {
                 Button("Modifier…", action: onEdit)
             }
             if isApart {
-                Text("Compte d'un enfant ou d'un proche : il ne compte dans aucun total du foyer.")
+                Text(ledger.hiddenAccountIDs.contains(account.id) ? "Compte commun ou d'un autre titulaire : il ne compte pas dans la vue « Mes comptes »."
+                     : "Compte d'un enfant ou d'un proche : il ne compte dans aucun total du foyer.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             if let store {
@@ -257,7 +259,16 @@ struct AccountEditor: View {
     @State private var start: String
     @State private var value: String
     @State private var problem: String?
+    /// Compte commun ? nil tant que l'on n'y a pas touché : PRISM garde alors ce qu'il a déduit.
+    @State private var commonChoice: Bool?
     @Environment(\.dismiss) private var dismiss
+
+    /// À qui est ce compte. Le titulaire désigné dans les profils ou un suivi à part ne se change pas ici.
+    private var holding: AccountHolding? { store.database?.holdings(viewer: store.session)[account.id] }
+    private var canBeCommon: Bool {
+        guard store.isAdmin, store.database?.accountOwners[account.id] == nil else { return false }
+        return holding != .apart
+    }
 
     init(store: DataStore, request: AccountRequest, banks: [Bank]) {
         self.store = store
@@ -285,6 +296,14 @@ struct AccountEditor: View {
                         ForEach(banks) { bank in
                             Text(bank.name).tag(String?.some(bank.id))
                         }
+                    }
+                }
+                if canBeCommon {
+                    Section {
+                        Toggle("Compte commun", isOn: Binding(get: { commonChoice ?? holding.map { $0 == .common } ?? Database.soundsCommon(account.name) },
+                                                              set: { commonChoice = $0 }))
+                    } footer: {
+                        Text("Un compte commun ne compte pas dans la vue « Mes comptes », celle qui s'ouvre par défaut.")
                     }
                 }
                 Section {
@@ -339,6 +358,10 @@ struct AccountEditor: View {
                 return
             }
         }
-        if store.update({ $0.saveAccount(ready) }) { dismiss() } else { problem = store.errorMessage ?? "Enregistrement impossible." }
+        let choice = canBeCommon ? commonChoice : nil
+        if store.update({ data in
+            data.saveAccount(ready)
+            if let choice { data.setCommon(choice, accountID: ready.id) }
+        }) { dismiss() } else { problem = store.errorMessage ?? "Enregistrement impossible." }
     }
 }
