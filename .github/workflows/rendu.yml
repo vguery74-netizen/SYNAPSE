@@ -1,0 +1,28 @@
+# Essai du rendu seul, sur un Mac Intel : le cerveau est-il dessiné ? Ne fabrique aucune version.
+name: Rendu
+on: { push: { branches: ["claude/verif-*"] } }
+permissions: { contents: read }
+jobs:
+  rendu:
+    strategy: { fail-fast: false, matrix: { mac: [macos-26-intel, macos-15-intel] } }
+    runs-on: ${{ matrix.mac }}
+    timeout-minutes: 40
+    defaults: { run: { working-directory: SYNAPSE } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: SYNAPSE/package-lock.json }
+      - run: npm ci
+      - run: |
+          rustup target add x86_64-apple-darwin
+          npm run tauri build -- --bundles app --target x86_64-apple-darwin --config '{"build":{"beforeBuildCommand":"npm run build"},"bundle":{"externalBin":[],"resources":null}}'
+      - name: Mesure
+        run: |
+          SYNAPSE_ESSAI=1 src-tauri/target/x86_64-apple-darwin/release/bundle/macos/SYNAPSE.app/Contents/MacOS/synapse > /tmp/synapse.log 2>&1 &
+          PID=$!; sleep 35
+          screencapture -x /tmp/a.png || true
+          sips -s format jpeg -s formatOptions 40 -Z 1000 /tmp/a.png --out /tmp/a.jpg >/dev/null || true
+          base64 -i /tmp/a.jpg | tr -d '\n' | fold -w 900 | sed 's/^/RENDUVUE /' || true
+          kill $PID || true
+          cat /tmp/synapse.log
+          grep ESSAI /tmp/synapse.log
