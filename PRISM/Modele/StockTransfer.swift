@@ -89,9 +89,10 @@ nonisolated struct StockTransfer: Codable, Sendable {
 
 nonisolated extension Database {
     /// Les feuilles de la bourse : titres, ordres, cours, séances, liquidités, analyses.
-    static let stockSheets: Set<String> = ["InvHoldings", "InvTrades", "InvQuotes", "InvHistory", "InvBars", "InvAccounts", "Analyses"]
+    static let stockSheets: Set<String> = ["InvHoldings", "InvTrades", "InvQuotes", "InvHistory", "InvBars", "InvAccounts", "Analyses",
+                                           "InvInfo", "InvTargets", "InvDividends", "InvSplits", "InvAlerts", "InvPlans"]
     /// Les réglages de la bourse, rangés dans Meta.
-    static let stockMetaKeys: [String] = ["watchlist", "quotesDeep", "barsDeep", "universes"]
+    static let stockMetaKeys: [String] = ["watchlist", "quotesDeep", "barsDeep", "universes", "dividendsIgnored", "splitsSettled"]
 
     /// La part « bourse » des données, et rien d'autre : ni compte courant, ni dépense, ni paie, ni foyer, ni profil.
     /// Des versements sur les comptes de placement, il ne reste que la date, le sens et le montant.

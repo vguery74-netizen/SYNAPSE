@@ -17,6 +17,7 @@ nonisolated enum QuoteFetcher {
         var currency: String?
         /// Le reste de chaque séance (ouverture, plus haut, plus bas, volume), quand la source le donne.
         var bars: [DayBar] = []
+        var extras = Extras()
     }
 
     enum Failure: LocalizedError {
@@ -53,6 +54,43 @@ nonisolated enum QuoteFetcher {
         }
         guard let suffix = exchanges[pieces[0]] else { return pieces[1] }
         return pieces[1].replacingOccurrences(of: ".", with: "-") + suffix
+    }
+
+    /// Ce que la source annonce en plus des cours.
+    struct Extras: Equatable, Sendable {
+        /// Dividende par action, dans la devise de cotation, au jour du détachement.
+        var dividends: [QuotePoint] = []
+        /// Titres nouveaux pour un ancien, au jour de la division.
+        var splits: [QuotePoint] = []
+        var kind: String?
+        var exchange: String?
+    }
+
+    private static func day(_ seconds: Double, offset: Double) -> String? {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0) ?? .gmt
+        let parts = calendar.dateComponents([.year, .month, .day], from: Date(timeIntervalSince1970: seconds + offset))
+        guard let year = parts.year, let month = parts.month, let day = parts.day else { return nil }
+        return Formats.isoString(year: year, month: month, day: day)
+    }
+
+    static func extras(_ data: Data) -> Extras {
+        guard let root = try? JSONDecoder().decode(JSONValue.self, from: data), let result = root["chart"]?["result"]?.items.first else { return Extras() }
+        let meta = result["meta"], offset = meta?["gmtoffset"]?.number ?? 0
+        func list(_ name: String, _ read: (JSONValue) -> Double?) -> [QuotePoint] {
+            guard case .object(let entries)? = result["events"]?[name] else { return [] }
+            var days: [String: Double] = [:]
+            for entry in entries.values {
+                if let seconds = entry["date"]?.number, let date = day(seconds, offset: offset), let value = read(entry), value > 0 { days[date] = value }
+            }
+            return days.keys.sorted().map { QuotePoint(date: $0, price: days[$0] ?? 0) }
+        }
+        return Extras(dividends: list("dividends") { $0["amount"]?.number },
+                      splits: list("splits") { entry in
+                          guard let new = entry["numerator"]?.number, let old = entry["denominator"]?.number, old > 0 else { return nil }
+                          return new / old
+                      },
+                      kind: meta?["instrumentType"]?.text, exchange: meta?["fullExchangeName"]?.text ?? meta?["exchangeName"]?.text)
     }
 
     /// Lit la réponse de la source : un cours de clôture par jour.
@@ -111,7 +149,7 @@ nonisolated enum QuoteFetcher {
     /// Télécharge les cours quotidiens. `deep` : tout l'historique sur vingt ans ; sinon les trois derniers mois.
     static func fetch(ticker: String, deep: Bool = true) async throws -> Result {
         let code = symbol(for: ticker).addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? ticker
-        guard let url = URL(string: "https://query1.finance.yahoo.com/v8/finance/chart/" + code + query(deep: deep, now: Date())) else {
+        guard let url = URL(string: "https://query1.finance.yahoo.com/v8/finance/chart/" + code + query(deep: deep, now: Date()) + "&events=div%2Csplit") else {
             throw Failure.unreadable
         }
         var request = URLRequest(url: url, timeoutInterval: deep ? 45 : 20)
@@ -119,6 +157,39 @@ nonisolated enum QuoteFetcher {
                          forHTTPHeaderField: "User-Agent")
         let (data, response) = try await URLSession.shared.data(for: request)
         if let status = (response as? HTTPURLResponse)?.statusCode, status != 200, status != 404 { throw Failure.http(status) }
-        return try parse(data)
+        var result = try parse(data)
+        result.extras = extras(data)
+        return result
+    }
+}
+
+/// La conversion en euros d'un titre coté dans une autre devise, au taux de clôture de chaque jour.
+nonisolated enum Conversion {
+    /// Le code du taux : combien d'unités de la devise pour un euro. La livre est souvent cotée en pence.
+    static func rateTicker(_ currency: String) -> String? {
+        if currency == "EUR" { return nil }
+        let code = currency == "GBp" || currency == "GBX" ? "GBP" : currency.uppercased()
+        return code.count == 3 ? "EUR" + code + "=X" : nil
+    }
+    static func unit(_ currency: String) -> Double { currency == "GBp" || currency == "GBX" ? 100 : 1 }
+
+    /// Le taux de chaque jour demandé, ou celui du dernier jour connu avant lui. Un jour antérieur au premier taux est laissé de côté.
+    static func rates(for dates: [String], in rates: [QuotePoint], currency: String) -> [String: Double] {
+        var result: [String: Double] = [:], cursor = 0, level: Double?
+        for date in dates.sorted() {
+            while cursor < rates.count, rates[cursor].date <= date { level = rates[cursor].price; cursor += 1 }
+            if let level, level > 0 { result[date] = 1 / (level * unit(currency)) }
+        }
+        return result
+    }
+
+    static func euros(_ points: [QuotePoint], rates: [QuotePoint], currency: String) -> [QuotePoint] {
+        let factors = Conversion.rates(for: points.map { $0.date }, in: rates, currency: currency)
+        return points.compactMap { point in factors[point.date].map { QuotePoint(date: point.date, price: point.price * $0) } }
+    }
+
+    static func euros(_ bars: [DayBar], rates: [QuotePoint], currency: String) -> [DayBar] {
+        let factors = Conversion.rates(for: bars.map { $0.date }, in: rates, currency: currency)
+        return bars.compactMap { bar in factors[bar.date].map { DayBar(date: bar.date, open: bar.open * $0, high: bar.high * $0, low: bar.low * $0, volume: bar.volume) } }
     }
 }
