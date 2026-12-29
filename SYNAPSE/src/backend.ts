@@ -59,7 +59,7 @@ export type AppId = "synapse" | "prism";
 /** `build` est vide quand l'app n'est pas dans le dossier Applications. */
 export interface UpdateStatus { connected: boolean; apps: { app: AppId; name: string; build: number | null; previous: boolean }[] }
 export interface Release { app: AppId; build: number; date: string }
-const sample = { connected: false, prism: 3 }, pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const sample = { connected: false, prism: 3, prepared: false }, pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export async function updateStatus(): Promise<UpdateStatus> { return isMac ? invoke("update_status") : { connected: sample.connected, apps: [{ app: "synapse", name: "SYNAPSE", build: 12, previous: false }, { app: "prism", name: "PRISM", build: sample.prism, previous: sample.prism > 3 }] }; }
 export async function checkUpdate(): Promise<Release[]> { if (isMac) return invoke("update_check"); await pause(600); return [...(sample.prism < 4 ? [{ app: "prism" as const, build: 4, date: "2026-12-29" }] : []), { app: "synapse", build: 13, date: "2026-12-28" }]; }
 export async function installUpdate(target: AppId): Promise<void> { if (isMac) await invoke("update_install", { target }); else { await pause(900); if (target === "prism") sample.prism = 4; } }
@@ -117,6 +117,38 @@ export async function colisOpen(id: string): Promise<boolean> { return isMac ? i
 export async function colisHasKey(): Promise<boolean> { return isMac ? invoke("colis_has_key") : sampleKey.has; }
 export async function colisKey(key: string): Promise<void> { if (isMac) await invoke("colis_key", { key }); else sampleKey.has = !!key; }
 export async function colisForget(): Promise<void> { if (isMac) await invoke("colis_forget"); else { allowed.colis = false; sampleKey.has = false; } }
+export interface Contract { id: string; name: string; provider: string; kind: string; end: string; notice: number; period: number; renews: boolean; amount: number; freq: string; doneFor: string | null; regul: string | null; reguls: { date: string; amount: number }[]; docs: string[]; note: string }
+export interface Duty { id: string; name: string; every: number; next: string; link: string; note: string; done: string[]; docs: string[] }
+export interface Invoice { id: string; merchant: string; subject: string; date: number; amount: string | null; hasFile: boolean }
+export interface AdminData { state: Access; on: boolean; folder: string | null; docs: { name: string; date: string; size: number }[]; notice: string | null; more: boolean; invoices: Invoice[]; contracts: Contract[]; duties: Duty[]; imported: boolean }
+const fake = (() => {
+  const at = (days: number) => new Date(Date.now() + days * 864e5).toISOString().slice(0, 10), none = { doneFor: null, reguls: [], docs: [], note: "" };
+  const data: AdminData = { state: "ok", on: true, folder: "Factures (exemple)", notice: null, more: false, imported: false,
+    docs: [["2026-12-02 Énergie fictive 84,00 EUR.pdf", 182e3], ["2026-11-02 Énergie fictive 84,00 EUR.pdf", 181e3], ["2026-10-14 Garage fictif.pdf", 420e3], ["2025-09-01 Télécom fictif 29,99 EUR.pdf", 96e3]].map(([name, size]) => ({ name: name as string, size: size as number, date: (name as string).slice(0, 10) })),
+    invoices: [{ id: "1", merchant: "Télécom fictif", subject: "Votre facture", date: Date.now() / 1000 - 86400, amount: "29,99", hasFile: true }, { id: "2", merchant: "Énergie fictive", subject: "Votre facture est disponible", date: Date.now() / 1000 - 3 * 86400, amount: null, hasFile: false }],
+    contracts: [{ id: "a", name: "Électricité", provider: "Énergie fictive", kind: "Énergie", end: at(200), notice: 0, period: 12, renews: true, amount: 84, freq: "monthly", ...none, regul: at(9), reguls: [{ date: at(-356), amount: -35.2 }] }, { id: "b", name: "Assurance habitation", provider: "Assureur fictif", kind: "Assurance", end: at(80), notice: 2, period: 12, renews: true, amount: 212, freq: "yearly", ...none, regul: null }, { id: "c", name: "Lave-linge", provider: "Magasin fictif", kind: "Garantie", end: at(400), notice: 0, period: 12, renews: false, amount: 0, freq: "", ...none, regul: null }],
+    duties: [{ id: "d", name: "CESU", every: 1, next: at(6), link: "https://www.cesu.urssaf.fr", note: "", done: [], docs: [] }] };
+  return data;
+})();
+const copy = () => structuredClone(fake);
+export async function adminState(): Promise<AdminData> { return isMac ? invoke("admin_state") : copy(); }
+export async function adminGlance(ask = false, open = false): Promise<AdminData> { return isMac ? invoke("admin_glance", { ask, open }) : copy(); }
+export async function adminSave(contracts: Contract[], duties: Duty[], imported = false): Promise<void> { if (isMac) await invoke("admin_save", { contracts, duties, imported }); else Object.assign(fake, { contracts, duties, imported: fake.imported || imported }); }
+export async function adminFolder(): Promise<boolean> { return isMac ? invoke("admin_folder") : true; }
+/** Range les PDF d'un mail et rend leurs noms. */
+export async function adminKeep(id: string): Promise<string[]> {
+  if (isMac) return invoke("admin_keep", { id });
+  const i = fake.invoices.find((x) => x.id === id)!, date = new Date(i.date * 1000).toISOString().slice(0, 10), name = `${date} ${i.merchant}${i.amount ? ` ${i.amount} EUR` : ""}.pdf`;
+  fake.invoices = fake.invoices.filter((x) => x.id !== id); fake.docs = [{ name, date, size: 9e4 }, ...fake.docs]; return [name];
+}
+const aside: Invoice[] = [];
+export async function adminIgnore(id: string, ignored: boolean): Promise<void> { if (isMac) { await invoke("admin_ignore", { id, ignored }); return; } if (ignored) { aside.push(fake.invoices.find((x) => x.id === id)!); fake.invoices = fake.invoices.filter((x) => x.id !== id); } else fake.invoices = [aside.pop()!, ...fake.invoices]; }
+export async function adminAttach(): Promise<string | null> { return isMac ? invoke("admin_attach") : "Contrat (exemple).pdf"; }
+export async function adminOpen(name: string): Promise<void> { if (isMac) await invoke("admin_open", { name }); }
+export async function adminMail(id: string): Promise<void> { if (isMac) await invoke("admin_mail", { id }); }
+export async function adminPrism(): Promise<Partial<Contract>[]> { return isMac ? invoke("admin_prism") : [{ id: "1", name: "Box internet", provider: "Télécom fictif", kind: "Téléphonie et internet", end: "2027-05-10", notice: 1, period: 12, renews: true, amount: 29.99, freq: "monthly" }]; }
+export async function identityStatus(): Promise<{ stable: boolean; prepared: boolean }> { return isMac ? invoke("identity_status") : { stable: false, prepared: sample.prepared }; }
+export async function identityCreate(): Promise<void> { if (isMac) await invoke("identity_create"); else { await pause(900); sample.prepared = true; } }
 export async function homeScenes(): Promise<string[]> { return isMac ? invoke("home_scenes") : ["Je pars", "Soirée", "Tout éteindre"]; }
 export async function runScene(name: string): Promise<void> { if (isMac) await invoke("home_run", { name }); }
 export async function news(id: string): Promise<Article[]> { return isMac ? invoke("news", { id }) : [1, 2, 3].map((n) => ({ title: `Exemple de titre d'actualité numéro ${n}, sur une ou deux lignes`, link: "" })); }

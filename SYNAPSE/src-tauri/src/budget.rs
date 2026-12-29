@@ -1,7 +1,7 @@
 //! Les coups d'œil sur Budget et Bourse : interroge le module compilé avec le modèle de PRISM (budget/main.swift). Lecture seule.
 use tauri::AppHandle;
 
-fn answer(output: &[u8], key: &str) -> Result<serde_json::Value, String> {
+pub(crate) fn answer(output: &[u8], key: &str) -> Result<serde_json::Value, String> {
     let mut value: serde_json::Value = serde_json::from_slice(output).map_err(|_| "Le module Budget n'a pas répondu.".to_string())?;
     if let Some(error) = value["error"].as_str() { return Err(error.into()); }
     match value[key].take() { serde_json::Value::Null => Err("Le module Budget n'a pas répondu.".into()), glance => Ok(glance) }

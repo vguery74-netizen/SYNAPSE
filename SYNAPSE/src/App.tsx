@@ -7,6 +7,7 @@ import { Icon, ICONS } from "./icons";
 import { BudgetCard } from "./BudgetCard";
 import { Modal } from "./Modal";
 import { TextPanel } from "./TextPanel";
+import { AdminPanel, type AdminTab } from "./AdminPanel";
 import { UpdateRow } from "./UpdateRow";
 import { brief } from "./brief";
 import { Desktop, useDesk, WidgetsPanel } from "./widgets";
@@ -23,7 +24,7 @@ function chime(step = 0) {
   } catch { /* pas de son disponible */ }
 }
 
-type Panel = null | { kind: "tool"; tool: Tool | null } | { kind: "routine"; routine: Routine | null } | { kind: "text"; text: string } | { kind: "settings" } | { kind: "widgets" };
+type Panel = null | { kind: "tool"; tool: Tool | null } | { kind: "routine"; routine: Routine | null } | { kind: "text"; text: string } | { kind: "settings" } | { kind: "widgets" } | { kind: "admin"; tab: AdminTab };
 
 export function App({ initial, notice }: { initial: Config; notice: string | null }) {
   const [config, setConfig] = useState(initial);
@@ -142,7 +143,7 @@ export function App({ initial, notice }: { initial: Config; notice: string | nul
       {editing && <div aria-hidden className="absolute inset-0 z-[21] bg-[#05070d]/45" />}
       <TopBar mode={mode} setMode={setMode} zen={zen} setZen={(z) => { setZen(z); closeSearch(); setHover(null); }} add={() => setPanel({ kind: "tool", tool: null })} settings={() => setPanel({ kind: "settings" })} />
 
-      <Desktop config={config} desk={desk} on={mode === "hud" && !zen} focus={focus?.widgets ?? null} say={say} leave={leave} settings={() => setPanel({ kind: "widgets" })}
+      <Desktop config={config} desk={desk} on={mode === "hud" && !zen} focus={focus?.widgets ?? null} say={say} leave={leave} settings={() => setPanel({ kind: "widgets" })} admin={(tab) => setPanel({ kind: "admin", tab })}
         editing={editing} edit={(on) => { if (on) { closeSearch(); setFocus(null); } setEditing(on); }} change={(p) => save({ ...config, ...p })} />
 
       <div className={`fade absolute left-1/2 top-[calc(11.5%+66px)] z-10 flex -translate-x-1/2 justify-center gap-2 ${mode === "hud" && !zen && !query ? "" : "gone -translate-y-3"}`}>
@@ -213,6 +214,7 @@ export function App({ initial, notice }: { initial: Config; notice: string | nul
         remove={(r) => { save({ ...config, routines: config.routines.filter((x) => x.id !== r.id) }); setPanel(null); say(`${r.name} est retirée`); }}
         submit={(r) => { const known = config.routines.some((x) => x.id === r.id); save({ ...config, routines: known ? config.routines.map((x) => (x.id === r.id ? r : x)) : [...config.routines, r] }); setPanel(null); say(known ? `${r.name} est modifiée` : `${r.name} est ajoutée`); }} />}
       {panel?.kind === "text" && <TextPanel initial={panel.text} close={() => setPanel(null)} busy={setThinking} />}
+      {panel?.kind === "admin" && <AdminPanel data={desk.data.admin} tab={panel.tab} close={() => setPanel(null)} reload={desk.admin} say={say} />}
       {panel?.kind === "widgets" && <WidgetsPanel config={config} reload={(id) => void desk.load(id, { force: true })} place={() => { setPanel(null); closeSearch(); setFocus(null); setZen(false); setMode("hud"); setEditing(true); }} close={() => setPanel(null)} change={(p) => save({ ...config, ...p })} />}
       {panel?.kind === "settings" && <SettingsPanel config={config} widgets={() => setPanel({ kind: "widgets" })} close={() => setPanel(null)} change={(p) => { const next = { ...config, preferences: { ...config.preferences, ...p } }; save(next); void applySystem(next.preferences).then((m) => m && say(m, "#F59E0B")); }} />}
     </main>

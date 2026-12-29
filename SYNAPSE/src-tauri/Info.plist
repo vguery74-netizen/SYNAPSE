@@ -12,6 +12,14 @@
 		<true/>
 	</dict>
 	<key>NSAppleEventsUsageDescription</key>
-	<string>SYNAPSE affiche vos mails non lus (expéditeur et objet). Si vous activez le widget Colis, il lit aussi les mails de commande et de livraison. Tout reste sur ce Mac.</string>
+	<string>SYNAPSE affiche vos mails non lus (expéditeur et objet). Si vous l'activez, il lit aussi les mails de commande, de livraison et de facture. Tout reste sur ce Mac.</string>
+	<key>NSFileProviderDomainUsageDescription</key>
+	<string>SYNAPSE range vos factures dans le dossier que vous avez choisi.</string>
+	<key>NSDocumentsFolderUsageDescription</key>
+	<string>SYNAPSE range vos factures dans le dossier que vous avez choisi.</string>
+	<key>NSDesktopFolderUsageDescription</key>
+	<string>SYNAPSE range vos factures dans le dossier que vous avez choisi.</string>
+	<key>NSDownloadsFolderUsageDescription</key>
+	<string>SYNAPSE joint à vos contrats les documents que vous choisissez.</string>
 </dict>
 </plist>

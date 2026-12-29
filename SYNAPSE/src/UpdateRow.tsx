@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { checkUpdate, installUpdate, isMac, loginGitHub, restoreVersion, stopLogin, updateStatus, type AppId, type Release, type UpdateStatus } from "./backend";
+import { checkUpdate, identityCreate, identityStatus, installUpdate, isMac, loginGitHub, restoreVersion, stopLogin, updateStatus, type AppId, type Release, type UpdateStatus } from "./backend";
 
 const button = "h-11 shrink-0 rounded-full bg-white/12 px-5 text-[15px] hover:bg-white/20 disabled:opacity-45";
 
@@ -7,9 +7,11 @@ const button = "h-11 shrink-0 rounded-full bg-white/12 px-5 text-[15px] hover:bg
 export function UpdateRow() {
   const [status, setStatus] = useState<UpdateStatus | null>(null), [found, setFound] = useState<Release[] | null>(null), [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null), [code, setCode] = useState<string | null>(null), [error, setError] = useState<string | null>(null);
+  const [who, setWho] = useState<{ stable: boolean; prepared: boolean } | null>(null);
   const live = useRef(true);
   useEffect(() => {
     live.current = true;
+    identityStatus().then((w) => live.current && setWho(w)).catch(() => undefined);
     updateStatus().then((s) => live.current && setStatus(s)).catch((e) => live.current && setError(String(e)));
     return () => { live.current = false; void stopLogin(); };
   }, []);
@@ -56,6 +58,8 @@ export function UpdateRow() {
       {error && <p role="alert" className="mt-2 text-[14px] text-[#fda4af]">{error}</p>}
       {note && <p role="status" className="mt-2 text-[14px] text-white/80">{note}</p>}
       {!busy && status?.apps.filter((a) => a.previous).map((a) => <button key={a.app} className="mt-2 mr-5 min-h-9 text-[14px] text-white/70 underline underline-offset-4 hover:text-white" onClick={() => void restore(a.app, a.name)}>Revenir à la version précédente de {a.name}</button>)}
+      {status?.connected && who && !who.stable && !busy && (who.prepared ? <p className="mt-2 text-[14px] text-white/70">Certificat créé : macOS gardera vos autorisations à partir de la prochaine version.</p>
+        : <div className="mt-3 rounded-[20px] border border-white/14 bg-white/6 p-4"><p className="text-[14px] text-white/80">macOS oublie l'accès au calendrier à chaque mise à jour. Un certificat personnel, créé une seule fois, règle le problème pour SYNAPSE et PRISM.</p><button className={`${button} mt-3 !h-10`} onClick={() => void run("Création…", async () => { await identityCreate(); const w = await identityStatus(); if (live.current) setWho(w); })}>Créer mon certificat</button></div>)}
       {!isMac && <p className="mt-2 text-[13px] text-white/60">Exemple : l'aperçu n'installe rien.</p>}
     </div>
   );

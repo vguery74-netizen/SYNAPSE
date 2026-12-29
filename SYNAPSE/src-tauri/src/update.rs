@@ -3,7 +3,7 @@
 use std::{fs, io::{BufRead, BufReader}, path::{Path, PathBuf}, process::{Child, Command, Stdio}, sync::Mutex};
 use tauri::{ipc::Channel, AppHandle, Manager, State};
 
-const REPO: &str = "vguery74-netizen/SYNAPSE";
+pub(crate) const REPO: &str = "vguery74-netizen/SYNAPSE";
 /// Une app que SYNAPSE sait mettre à jour : elle-même, et PRISM.
 #[derive(Debug, PartialEq)]
 struct Target { key: &'static str, name: &'static str, tag: &'static str, zip: &'static str, app: &'static str, id: &'static str, keep: &'static str }
@@ -37,19 +37,19 @@ fn newest(json: &[u8], t: &Target) -> Result<Option<Release>, String> {
     }).max_by_key(|r| r.build))
 }
 
-fn gh() -> Result<Command, String> {
+pub(crate) fn gh() -> Result<Command, String> {
     let mut cmd = Command::new(std::env::current_exe().map_err(|e| e.to_string())?.with_file_name("gh"));
     cmd.env("GH_PROMPT_DISABLED", "1").env("GH_NO_UPDATE_NOTIFIER", "1").env("NO_COLOR", "1").stdin(Stdio::null());
     Ok(cmd)
 }
 
-fn connected() -> bool {
+pub(crate) fn connected() -> bool {
     // La réponse contient la clé : elle est jetée, seul le succès compte.
     gh().map(|mut c| c.args(["auth", "token", "--hostname", "github.com"]).stdout(Stdio::null()).stderr(Stdio::null()).status().map(|s| s.success()).unwrap_or(false)).unwrap_or(false)
 }
 
 /// Ce que l'erreur de l'outil de GitHub veut dire pour l'utilisateur.
-fn reason(error: &str) -> String {
+pub(crate) fn reason(error: &str) -> String {
     if error.contains("401") || error.contains("auth login") { "La connexion à GitHub n'est plus valable. Connectez-vous de nouveau." }
     else if error.contains("404") || error.contains("403") { "Le dépôt de SYNAPSE est introuvable avec ce compte GitHub." }
     else { "GitHub ne répond pas. Vérifiez la connexion à Internet." }.into()
@@ -61,7 +61,7 @@ fn releases() -> Result<Vec<u8>, String> {
     if out.status.success() { Ok(out.stdout) } else { Err(reason(&String::from_utf8_lossy(&out.stderr))) }
 }
 
-fn folder(app: &AppHandle) -> Result<PathBuf, String> { Ok(app.path().data_dir().map_err(|e| e.to_string())?.join("Synapse")) }
+pub(crate) fn folder(app: &AppHandle) -> Result<PathBuf, String> { Ok(app.path().data_dir().map_err(|e| e.to_string())?.join("Synapse")) }
 fn previous(app: &AppHandle, t: &Target) -> Result<PathBuf, String> { Ok(folder(app)?.join(t.keep)) }
 
 fn plist(bundle: &Path, key: &str) -> Option<String> {

@@ -18,6 +18,7 @@ jobs:
           xcodebuild -project PRISM.xcodeproj -scheme PRISM -destination 'platform=macOS' -derivedDataPath /tmp/essais test \
             -only-testing:PRISMTests CODE_SIGNING_ALLOWED=NO MACOSX_DEPLOYMENT_TARGET=26.0 -quiet
       - name: Fabrication
+        env: { SIGNATURE_P12: "${{ github.ref == 'refs/heads/main' && secrets.SIGNATURE_P12 || '' }}", SIGNATURE_MDP: "${{ github.ref == 'refs/heads/main' && secrets.SIGNATURE_MDP || '' }}" }
         run: |
           xcodebuild -project PRISM.xcodeproj -target PRISM -sdk macosx -configuration Release build SYMROOT=/tmp/sortie OBJROOT=/tmp/objets \
             ARCHS=arm64 ONLY_ACTIVE_ARCH=NO MACOSX_DEPLOYMENT_TARGET=26.0 CURRENT_PROJECT_VERSION=$GITHUB_RUN_NUMBER \
@@ -26,7 +27,7 @@ jobs:
           # Les droits que Xcode donne à PRISM, sans celui de la mise au point.
           codesign -d --entitlements /tmp/droits.plist --xml "$APP"
           /usr/libexec/PlistBuddy -c "Delete :com.apple.security.get-task-allow" /tmp/droits.plist || true
-          codesign --force --sign - --options runtime --entitlements /tmp/droits.plist "$APP"
+          outils/signer.sh "$APP" /tmp/droits.plist
           codesign --verify --deep --strict "$APP"
           codesign -d --entitlements /tmp/relus.plist --xml "$APP"; plutil -p /tmp/relus.plist | tee /tmp/droits.txt
           # L'identifiant et le bac à sable décident de l'endroit où sont les données : ils ne doivent jamais changer.

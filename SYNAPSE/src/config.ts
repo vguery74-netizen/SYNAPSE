@@ -15,17 +15,18 @@ export interface Preferences {
 }
 export interface Lobe { id: LobeId; name: string; color: string; sectorAngle: number }
 export interface Tool { id: string; name: string; lobeId: LobeId; type: ToolType; target: string; icon: string }
-export type WidgetId = "agenda" | "mail" | "maison" | "budget" | "bourse" | "actus" | "kobo" | "colis";
+export type WidgetId = "agenda" | "mail" | "maison" | "budget" | "bourse" | "actus" | "kobo" | "colis" | "admin";
 /** Une routine met des widgets en avant, ouvre des outils, ou les deux. */
 export interface Routine { id: string; name: string; icon: string; toolIds: string[]; widgets: WidgetId[] }
 export interface Feed { id: string; name: string; url: string }
-export interface Config { version: 5; preferences: Preferences; lobes: Lobe[]; tools: Tool[]; routines: Routine[]; widgets: WidgetId[]; layout: Slot[]; feeds: Feed[] }
+export interface Config { version: 6; preferences: Preferences; lobes: Lobe[]; tools: Tool[]; routines: Routine[]; widgets: WidgetId[]; layout: Slot[]; feeds: Feed[] }
 
 /** Les widgets demandés par l'utilisateur, et l'app qu'ils ouvrent. */
 export const WIDGETS: { id: WidgetId; name: string; app: string }[] = [
   { id: "agenda", name: "Agenda", app: "Calendrier" },
   { id: "mail", name: "Mail", app: "Mail" },
   { id: "colis", name: "Colis", app: "Mail" },
+  { id: "admin", name: "Administratif", app: "" },
   { id: "maison", name: "Maison", app: "Maison" },
   { id: "kobo", name: "Kobo", app: "Kobo Manager" },
   { id: "budget", name: "Budget", app: "PRISM" },
@@ -37,7 +38,7 @@ const t = (id: string, name: string, lobeId: LobeId, type: ToolType, target: str
   ({ id, name, lobeId, type, target, icon });
 
 export const DEFAULT_CONFIG: Config = {
-  version: 5,
+  version: 6,
   preferences: { defaultMode: "hud", globalShortcut: "Alt+Space", launchAtLogin: true, soundEnabled: true, hideAfterLaunch: true },
   // Angles en degrés, depuis l'est, dans le sens des aiguilles d'une montre (y vers le bas).
   lobes: [
@@ -136,14 +137,14 @@ export function readConfig(raw: unknown): Config {
   const savedFeeds = Array.isArray(r.feeds) ? r.feeds.map(rec) : [];
   const feeds = base.feeds.map((f) => { const url = str(savedFeeds.find((x) => x.id === f.id)?.url, 1000); return { ...f, url: url && /^https:\/\/\S+$/.test(url) ? url : f.url }; });
   return {
-    version: 5,
+    version: 6,
     preferences: {
       defaultMode: p.defaultMode === "constellation" ? "constellation" : "hud",
       globalShortcut: str(p.globalShortcut, 40) ?? base.preferences.globalShortcut,
       launchAtLogin: bool(p.launchAtLogin, true), soundEnabled: bool(p.soundEnabled, true),
       hideAfterLaunch: bool(p.hideAfterLaunch, true),
     },
-    lobes, tools, routines, feeds, widgets: Array.isArray(r.widgets) ? widgetIds([...r.widgets, ...(version < 4 ? ["kobo"] : []), ...(version < 5 ? ["colis"] : [])]) : base.widgets, layout: readLayout(r.layout),
+    lobes, tools, routines, feeds, widgets: Array.isArray(r.widgets) ? widgetIds([...r.widgets, ...(version < 4 ? ["kobo"] : []), ...(version < 5 ? ["colis"] : []), ...(version < 6 ? ["admin"] : [])]) : base.widgets, layout: readLayout(r.layout),
   };
 }
 

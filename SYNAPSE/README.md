@@ -60,9 +60,15 @@ Réglages : `~/Library/Application Support/Synapse/config.json`, lisible par vou
 - Chaque fusion dans `main` qui touche SYNAPSE crée une version « synapse-N » dans les Releases du dépôt.
 - Contrôles avant remplacement : empreinte du fichier, intégrité et identifiant de l'app. L'ancienne version est gardée dans `~/Library/Application Support/Synapse/` (`version-precedente.zip`, `prism-precedente.zip`). Les données de PRISM ne sont ni lues ni touchées par la mise à jour.
 
+### Identité stable
+
+- Sans certificat, macOS prend chaque version pour une nouvelle app et oublie l'accès au calendrier. « Créer mon certificat » (`src-tauri/src/identite.rs`) fabrique une clé sur le Mac, l'envoie chiffrée dans les secrets du dépôt (`SIGNATURE_P12`, `SIGNATURE_MDP`), puis l'efface du Mac.
+- `outils/signer.sh` signe SYNAPSE et PRISM avec ce certificat, sur `main` seulement. Sans secret, la signature reste locale.
+- Le certificat n'est pas celui d'Apple : macOS demande toujours « Ouvrir quand même » au premier lancement d'une app téléchargée à la main.
+
 ## Widgets et routines
 
-- Huit widgets en mode HUD : agenda, mail, colis, maison, kobo, budget, bourse, actualités.
+- Neuf widgets en mode HUD : agenda, mail, colis, administratif, maison, kobo, budget, bourse, actualités.
 - Clic droit sur un widget, ou Paramètres, « Widgets et actualités », « Déplacer et redimensionner » : glisser pour déplacer, tirer un bord ou un coin pour changer largeur et hauteur (au clavier : flèches, et Majuscule avec les flèches), masquer, ajouter. Les calculs sont dans `src/layout.ts` : grille de 12 points accrochée aux deux bords, jamais de superposition, recherche et dock toujours libres. La disposition est gardée dans `config.json`.
 - Agenda et mail : `src-tauri/mac/main.swift`, en lecture seule. macOS ne demande l'accès qu'après un clic sur « Activer ». Le widget Mail ne lit jamais le contenu des mails.
 - Colis : `src-tauri/src/colis.rs` et `src-tauri/mac/colis.js`. Après un accord à part, lit dans la boîte de réception les mails de commande et de livraison des 30 derniers jours, par des règles fixes, sans IA. Le contenu n'est lu qu'une fois et n'est pas gardé. `colis.json` (lisible par l'utilisateur seul) garde marchand, transporteur, numéro, étapes et identifiants des mails, 60 jours au plus.
@@ -70,6 +76,11 @@ Réglages : `~/Library/Application Support/Synapse/config.json`, lisible par vou
   - Statut direct des Colissimo et Chronopost par le service « Suivi v2 » de La Poste, si l'utilisateur donne une clé. Elle est rangée dans le trousseau par `/usr/bin/security` : un autre programme de la même session pourrait la relire par le même outil. Seuls les numéros de colis sont envoyés.
 - Budget et bourse : le module de PRISM, sur les cours déjà relevés. Aucun téléchargement de cours.
 - Maison : les raccourcis rangés dans le dossier « Maison » de l'app Raccourcis, et seulement ceux-là. Aucune confirmation : n'y rangez pas l'ouverture d'une porte.
+- Administratif : `src-tauri/src/admin.rs`, `src/admin.ts`, `src/AdminPanel.tsx`. Trois onglets.
+  - Factures : trouvées par des règles fixes, sans IA, dans les mails des 90 derniers jours, après un accord à part. Le contenu du mail et le nom des pièces jointes sont lus une fois ; le PDF n'est extrait qu'au clic sur « Ranger ». Il est ajouté au dossier choisi sous le nom « date fournisseur montant ». SYNAPSE n'y modifie, n'y renomme et n'y supprime jamais rien.
+  - Contrats : mêmes règles d'échéance que PRISM, régularisations, documents. Reprise de PRISM en lecture seule.
+  - Déclarations : des rappels. SYNAPSE ne déclare rien.
+  - `administratif.json` (lisible par l'utilisateur seul) est la seule source des contrats et des déclarations : une copie par jour, dix gardées dans `Sauvegardes`.
 - Actualités : par des flux RSS en https. C'est le seul widget qui utilise Internet, avec Colis si une clé La Poste est enregistrée.
 - Rien n'est écrit sur le disque, sauf le suivi des colis : les données des widgets restent en mémoire et ne sont pas relues quand SYNAPSE est masqué.
 - Routine Matin : agenda, mails, budget et actualités mis en avant, avec un résumé assemblé sans IA. Elle ouvre Mail en arrière-plan si besoin.

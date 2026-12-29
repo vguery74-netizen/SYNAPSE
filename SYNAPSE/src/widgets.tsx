@@ -1,19 +1,21 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { BookOpen, CalendarDays, CandlestickChart, Check, House, Mail, Newspaper, Package, Wallet, X, type LucideIcon } from "lucide-react";
-import { agendaGlance, budgetGlance, colisDone, colisForget, colisGlance, colisHasKey, colisKey, colisOpen, hideWindow, homeScenes, isMac, koboGlance, mailGlance, news, openArticle, openMail, openWidget, runScene, stockGlance, type Access, type Agenda, type Article, type Glance, type KoboGlance, type Mails, type Parcel, type Parcels, type Stocks } from "./backend";
+import { BookOpen, CalendarDays, CandlestickChart, Check, FolderClosed, House, Mail, Newspaper, Package, Wallet, X, type LucideIcon } from "lucide-react";
+import { adminGlance, adminState, agendaGlance, budgetGlance, colisDone, colisForget, colisGlance, colisHasKey, colisKey, colisOpen, hideWindow, homeScenes, isMac, koboGlance, mailGlance, news, openArticle, openMail, openWidget, runScene, stockGlance, type Access, type AdminData, type Agenda, type Article, type Glance, type KoboGlance, type Mails, type Parcel, type Parcels, type Stocks } from "./backend";
+import { dues } from "./admin";
+import type { AdminTab } from "./AdminPanel";
 import { hour } from "./brief";
 import { WIDGETS, type Config, type Feed, type WidgetId } from "./config";
 import { aim, arrange, DEFAULT_LAYOUT, fits, rect, STEP, stretch, type Placed, type Slot } from "./layout";
 import { Modal } from "./Modal";
 
-const ICON: Record<WidgetId, LucideIcon> = { agenda: CalendarDays, mail: Mail, colis: Package, maison: House, budget: Wallet, bourse: CandlestickChart, kobo: BookOpen, actus: Newspaper };
+const ICON: Record<WidgetId, LucideIcon> = { agenda: CalendarDays, mail: Mail, colis: Package, admin: FolderClosed, maison: House, budget: Wallet, bourse: CandlestickChart, kobo: BookOpen, actus: Newspaper };
 /** Âge, en secondes, au-delà duquel un widget relit sa source quand SYNAPSE s'affiche. */
-const AGE: Record<WidgetId, number> = { agenda: 60, mail: 120, colis: 600, maison: 300, kobo: 60, budget: 30, bourse: 120, actus: 900 };
+const AGE: Record<WidgetId, number> = { agenda: 60, mail: 120, colis: 600, admin: 900, maison: 300, kobo: 60, budget: 30, bourse: 120, actus: 900 };
 
-export interface Data { agenda?: Agenda; mail?: Mails; colis?: Parcels; maison?: string[]; kobo?: KoboGlance; budget?: Glance; bourse?: Stocks; actus?: Record<string, Article[]> }
+export interface Data { agenda?: Agenda; mail?: Mails; colis?: Parcels; admin?: AdminData; maison?: string[]; kobo?: KoboGlance; budget?: Glance; bourse?: Stocks; actus?: Record<string, Article[]> }
 type Errors = Partial<Record<WidgetId, string>>;
 type Load = (id: WidgetId, how?: { ask?: boolean; open?: boolean; force?: boolean }) => Promise<void>;
-export interface Desk { data: Data; errors: Errors; busy: ReadonlySet<WidgetId>; load: Load; loadAll: (force?: boolean, open?: boolean, only?: WidgetId[]) => Promise<void> }
+export interface Desk { data: Data; errors: Errors; busy: ReadonlySet<WidgetId>; load: Load; loadAll: (force?: boolean, open?: boolean, only?: WidgetId[]) => Promise<void>; admin: (how?: { ask?: boolean; open?: boolean; mail?: boolean }) => Promise<void> }
 
 /** Les données des widgets : gardées en mémoire seulement, relues quand SYNAPSE s'affiche, jamais quand il est masqué. */
 export function useDesk(config: Config, on: boolean): Desk {
@@ -25,7 +27,7 @@ export function useDesk(config: Config, on: boolean): Desk {
     if (running.current.has(id) || (fresh && !how.force && !how.ask && !how.open)) return;
     running.current.add(id); setBusy(new Set(running.current));
     try {
-      const value = id === "agenda" ? await agendaGlance(how.ask) : id === "mail" ? await mailGlance(how.ask, how.open) : id === "colis" ? await colisGlance(how.ask, how.open) : id === "maison" ? await homeScenes() : id === "kobo" ? await koboGlance() : id === "budget" ? await budgetGlance() : id === "bourse" ? await stockGlance()
+      const value = id === "agenda" ? await agendaGlance(how.ask) : id === "mail" ? await mailGlance(how.ask, how.open) : id === "colis" ? await colisGlance(how.ask, how.open) : id === "admin" ? await adminGlance(how.ask, how.open) : id === "maison" ? await homeScenes() : id === "kobo" ? await koboGlance() : id === "budget" ? await budgetGlance() : id === "bourse" ? await stockGlance()
         : await (async () => {
           const got = await Promise.allSettled(feeds.current.map(async (f) => [f.id, await news(f.id)] as const));
           const ok = got.flatMap((g) => (g.status === "fulfilled" ? [g.value] : []));
@@ -33,7 +35,7 @@ export function useDesk(config: Config, on: boolean): Desk {
           return Object.fromEntries(ok);
         })();
       // Une grosse boîte se lit en plusieurs fois : la suite est demandée au prochain passage.
-      at.current[id] = Date.now() - (id === "colis" && (value as Parcels).more ? AGE.colis * 1000 : 0);
+      at.current[id] = Date.now() - ((id === "colis" || id === "admin") && (value as Parcels | AdminData).more ? AGE[id] * 1000 : 0);
       setData((d) => ({ ...d, [id]: value })); setErrors((e) => ({ ...e, [id]: undefined }));
     } catch (e) {
       // Une erreur ne se répète pas en boucle : la source est retentée au même rythme que les autres.
@@ -44,7 +46,7 @@ export function useDesk(config: Config, on: boolean): Desk {
   }, []);
   const shown = config.widgets.join();
   const loadAll = useCallback(async (force = false, open = false, only?: WidgetId[]) => {
-    await Promise.all((only ?? (shown.split(",").filter(Boolean) as WidgetId[])).map((id) => load(id, { force, open: open && (id === "mail" || id === "colis") })));
+    await Promise.all((only ?? (shown.split(",").filter(Boolean) as WidgetId[])).map((id) => load(id, { force, open: open && (id === "mail" || id === "colis" || id === "admin") })));
   }, [shown, load]);
   useEffect(() => {
     if (!on) return;
@@ -56,7 +58,13 @@ export function useDesk(config: Config, on: boolean): Desk {
   // Une source d'actualité modifiée est relue tout de suite.
   const urls = config.feeds.map((f) => f.url).join(), known = useRef(urls);
   useEffect(() => { if (known.current !== urls) { known.current = urls; void load("actus", { force: true }); } }, [urls, load]);
-  return { data, errors, busy, load, loadAll };
+  /** Relit l'administratif après un changement, sans rouvrir Mail sauf demande. L'état de Mail et ses avis sont gardés. */
+  const admin = useCallback(async (how: { ask?: boolean; open?: boolean; mail?: boolean } = {}) => {
+    if (how.mail) { await load("admin", { ...how, force: true }); return; }
+    const value = await adminState();
+    setData((d) => ({ ...d, admin: d.admin ? { ...value, state: value.on ? d.admin.state : "ask" } : value })); setErrors((e) => ({ ...e, admin: undefined }));
+  }, [load]);
+  return { data, errors, busy, load, loadAll, admin };
 }
 
 const sender = (from: string) => from.replace(/\s*<[^>]*>\s*$/, "").replace(/^"|"$/g, "") || from;
@@ -73,7 +81,7 @@ const when = (at: number) => {
 const small = "h-9 rounded-full bg-white/12 px-4 text-[14px] hover:bg-white/20 disabled:opacity-45";
 const line = "flex w-full items-baseline gap-2.5 rounded-lg py-1 text-left text-[14px] leading-snug text-white/85 hover:text-white";
 
-export function Desktop({ config, desk, on, focus, say, leave, settings, editing, edit, change }: { config: Config; desk: Desk; on: boolean; focus: WidgetId[] | null; say: (t: string, c?: string) => void; leave: () => Promise<void>; settings: () => void; editing: boolean; edit: (on: boolean) => void; change: (p: Partial<Pick<Config, "widgets" | "layout">>) => void }) {
+export function Desktop({ config, desk, on, focus, say, leave, settings, admin, editing, edit, change }: { config: Config; desk: Desk; on: boolean; focus: WidgetId[] | null; say: (t: string, c?: string) => void; leave: () => Promise<void>; settings: () => void; admin: (tab: AdminTab) => void; editing: boolean; edit: (on: boolean) => void; change: (p: Partial<Pick<Config, "widgets" | "layout">>) => void }) {
   const { data, errors, busy, load } = desk, [topic, setTopic] = useState(config.feeds[0]?.id ?? ""), [scene, setScene] = useState<string | null>(null);
   // SYNAPSE couvre tout l'écran : il s'efface pour laisser voir ce qui vient de s'ouvrir.
   const attempt = (p: Promise<void>) => p.then(leave).catch((e) => say(String(e instanceof Error ? e.message : e), "#F43F5E"));
@@ -118,6 +126,18 @@ export function Desktop({ config, desk, on, focus, say, leave, settings, editing
             </button>
             {p.step !== "delivered" && <button aria-label={`${p.merchant} : reçu`} title="Reçu, ou à ne plus suivre" onClick={() => sort(p, true)} className="grid size-8 shrink-0 place-items-center rounded-full text-white/50 hover:bg-white/12 hover:text-white"><Check size={16} strokeWidth={1.8} aria-hidden /></button>}
           </div>)}
+      </>;
+    },
+    admin: () => {
+      const a = data.admin; if (!a) return null;
+      const list = dues(a), n = a.invoices.length, row = (key: string, tab: AdminTab, title: string, detail: string, tint?: string) => <button key={key} onClick={() => admin(tab)} className="block h-12 w-full text-left hover:text-white"><span className="block truncate text-[14px] text-white/90">{title}</span><span className="block truncate text-[13px]" style={{ color: tint ?? "rgb(255 255 255 / .65)" }}>{detail}</span></button>;
+      if (!list.length && !n && !a.contracts.length && !a.duties.length && !a.folder) return <><p className="text-[14px] text-white/70">Factures, contrats et déclarations, au même endroit.</p><button className={`${small} mt-2`} onClick={() => admin("factures")}>Commencer</button></>;
+      return <>
+        {list.filter((d) => d.urgent).map((d) => row(d.key, d.tab, d.title, d.detail, "#fda4af"))}
+        {!!n && row("factures", "factures", `${n} facture${n > 1 ? "s" : ""} à ranger`, [...new Set(a.invoices.map((i) => i.merchant))].join(", "))}
+        {list.filter((d) => !d.urgent).map((d) => row(d.key, d.tab, d.title, d.detail, "#fbbf24"))}
+        {!list.length && !n && <p className="text-[14px] text-white/70">Rien d'urgent.</p>}
+        {a.state === "closed" && !n && <p className="text-[13px] text-white/55">Mail est fermée : factures non vérifiées.</p>}
       </>;
     },
     maison: () => data.maison && (data.maison.length ? <div className="flex flex-wrap gap-2">{data.maison.map((s) => <button key={s} className={small} disabled={!!scene} onClick={() => { setScene(s); void runScene(s).then(() => say(isMac ? `${s} : c'est fait` : `Aperçu : ${s} se lancerait ici`)).catch((e) => say(String(e), "#F43F5E")).finally(() => setScene(null)); }}>{scene === s ? "En cours…" : s}</button>)}</div>
@@ -188,7 +208,7 @@ export function Desktop({ config, desk, on, focus, say, leave, settings, editing
 
   const card = (p: Placed) => {
     const id = p.id, Icon = ICON[id], dim = focus && !focus.includes(id), info = WIDGETS.find((x) => x.id === id)!, mine = held?.slot.id === id, moving = mine && !from.current?.edges;
-    const count = id === "mail" && data.mail?.state === "ok" ? data.mail.unread : id === "colis" ? data.colis?.parcels.filter((p) => !gone.has(p.id) && !["delivered", "returned", "cancelled"].includes(p.step)).length : 0;
+    const count = id === "mail" && data.mail?.state === "ok" ? data.mail.unread : id === "colis" ? data.colis?.parcels.filter((p) => !gone.has(p.id) && !["delivered", "returned", "cancelled"].includes(p.step)).length : id === "admin" && data.admin ? dues(data.admin).length + data.admin.invoices.length : 0;
     const x = moving ? from.current!.at.x + held!.dx : p.x, y = moving ? from.current!.at.y + held!.dy : p.y;
     const drop = () => { if (held) keep(first(held.slot)); from.current = null; setHeld(null); };
     return (
@@ -200,7 +220,7 @@ export function Desktop({ config, desk, on, focus, say, leave, settings, editing
         onPointerUp={() => mine && drop()} onPointerCancel={() => { from.current = null; setHeld(null); }}
         style={{ width: p.w, height: p.h, ...(free ? { transform: `translate3d(${x}px,${y}px,0) scale(${moving ? 1.03 : 1})` } : {}), touchAction: editing && free ? "none" : undefined }}
         className={`glass pointer-events-auto flex shrink-0 flex-col rounded-[24px] px-4.5 py-3 lg:absolute lg:top-0 lg:left-0 max-lg:relative max-lg:max-w-[86vw] max-lg:snap-center ${mine ? `z-20 !border-white/50 ${moving ? "cursor-grabbing" : ""} transition-none` : "transition-[transform,opacity,border-color,width,height] duration-500 ease-syn"} ${editing && !mine ? "cursor-grab !border-white/28" : ""} ${dim ? "opacity-25" : ""} ${focus && !dim ? "!border-white/30" : ""}`}>
-        <button onClick={() => void attempt(openWidget(id))} disabled={id === "actus" || editing} tabIndex={editing ? -1 : undefined} title={id === "actus" || editing ? undefined : `Ouvrir ${info.app}`} className={`mb-1 flex h-6 w-full shrink-0 items-center gap-2 text-[14px] text-white/75 enabled:hover:text-white ${editing ? "pointer-events-none" : ""}`}>
+        <button onClick={() => (id === "admin" ? admin("factures") : void attempt(openWidget(id)))} disabled={id === "actus" || editing} tabIndex={editing ? -1 : undefined} title={id === "actus" || editing ? undefined : `Ouvrir ${info.app}`} className={`mb-1 flex h-6 w-full shrink-0 items-center gap-2 text-[14px] text-white/75 enabled:hover:text-white ${editing ? "pointer-events-none" : ""}`}>
           <Icon size={16} strokeWidth={1.6} aria-hidden />{info.name}{!!count && !editing && <span className="ml-auto rounded-full bg-white/14 px-2 text-[13px] text-white tabular-nums">{count}</span>}
         </button>
         <div inert={editing} className={`min-h-0 flex-1 overflow-y-auto [scrollbar-width:none] ${editing ? "opacity-45" : ""}`}>{errors[id] ? <p className="text-[14px] text-white/70">{errors[id]}</p> : body[id]({ w: p.w - 38, h: p.h - 54 }) ?? <p className="text-[14px] text-white/55">Lecture…</p>}</div>

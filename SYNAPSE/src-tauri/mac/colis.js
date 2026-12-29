@@ -1,4 +1,4 @@
-// Les mails de commande et de livraison reçus ces derniers jours, lus dans Mail sans rien y changer.
+// Les mails de commande, de livraison ou de facture reçus ces derniers jours, lus dans Mail sans rien y changer.
 // Seuls l'expéditeur, l'objet et la date sont lus pour trier ; le contenu n'est lu que pour les mails retenus, une seule fois.
 (() => {
   const P = __PARAMS__, start = Date.now(), seen = new Set(P.seen), box = Application("Mail").inbox;
@@ -23,8 +23,9 @@
     try {
       const m = pick(r);
       const text = String(m.content() || "").slice(0, 20000);
-      const source = m.messageSize() < 1500000 ? String(m.source() || "").slice(0, 600000) : "";
-      messages.push({ key: r.key.slice(0, 400), subject: r.subject.slice(0, 300), from: r.from.slice(0, 300), date: r.date, text, source });
+      const files = P.files ? m.mailAttachments().map((a) => String(a.name() || "").slice(0, 200)) : [];
+      const source = !P.files && m.messageSize() < 1500000 ? String(m.source() || "").slice(0, 600000) : "";
+      messages.push({ key: r.key.slice(0, 400), subject: r.subject.slice(0, 300), from: r.from.slice(0, 300), date: r.date, text, source, files });
     } catch (e) { failed++; /* un mail illisible est retenté la fois suivante */ }
   }
   return JSON.stringify({ messages, seen: passed, more, failed });

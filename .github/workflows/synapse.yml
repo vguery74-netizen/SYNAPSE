@@ -5,7 +5,7 @@ name: SYNAPSE
 on:
   push:
     branches: ["claude/**", "main"]
-    paths: ["SYNAPSE/**", "PRISM/Modele/**", "KOBO/**", ".github/workflows/synapse.yml"]
+    paths: ["SYNAPSE/**", "PRISM/Modele/**", "KOBO/**", "outils/signer.sh", "outils/certificat.cnf", ".github/workflows/synapse.yml"]
   workflow_dispatch:
 permissions: { contents: read }
 jobs:
@@ -48,10 +48,13 @@ jobs:
       - run: npm run modules
       - run: cargo test --release --locked --manifest-path src-tauri/Cargo.toml
       - run: npm run tauri build -- --bundles app
+      # Le certificat personnel n'est donné qu'à cette étape, et seulement sur main.
+      - name: Signature
+        env: { SIGNATURE_P12: "${{ github.ref == 'refs/heads/main' && secrets.SIGNATURE_P12 || '' }}", SIGNATURE_MDP: "${{ github.ref == 'refs/heads/main' && secrets.SIGNATURE_MDP || '' }}" }
+        run: ../outils/signer.sh src-tauri/target/release/bundle/macos/SYNAPSE.app
       - name: Démarrage de l'app
         run: |
           APP=src-tauri/target/release/bundle/macos/SYNAPSE.app
-          codesign --force --deep --sign - "$APP"
           codesign --verify --deep "$APP"
           SYNAPSE_ESSAI=1 "$APP/Contents/MacOS/synapse" > /tmp/synapse.log 2>&1 &
           PID=$!
@@ -132,7 +135,11 @@ jobs:
           /usr/libexec/PlistBuddy -c "Set :CFBundleVersion 1" "$P/Contents/Info.plist"; codesign -d --entitlements /tmp/d.plist --xml "$P"; codesign --force --sign - --options runtime --entitlements /tmp/d.plist "$P"
           open "$P"; sleep 6; maj | grep "est ouverte"; [ "$(num)" = 1 ]; pkill -x PRISM; sleep 2
           maj | grep 'Ok(())'; [ "$(num)" = "$N" ]; [ -s "$GARDE" ]; codesign --verify --deep --strict "$P"
-          open "$P"; sleep 6; pgrep -x PRISM; pkill -x PRISM; sleep 1
+          D="$HOME/Library/Containers/MyFrBudget.PRISM/Data/Library/Application Support/PRISM"; [ ! -e "$D/prism.json" ]; cp ../outils/donnees-fictives.json "$D/donnees.json"
+          open "$P"; sleep 10; pgrep -x PRISM; pkill -x PRISM; sleep 1
+          # La reprise des contrats : nom, et montant de la charge fixe liée.
+          "$(dirname "$APP")/synapse-budget" --contrats | tee /tmp/contrats.json; echo
+          python3 -c 'import json; c=json.load(open("/tmp/contrats.json"))["contracts"]; assert [(x["name"],x["amount"],x["freq"]) for x in c]==[("Électricité fictive",84,"monthly"),("Garantie fictive",0,"")], c'
           maj | grep "déjà à jour"
       - name: Module d'IA
         run: |

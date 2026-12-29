@@ -84,7 +84,7 @@ struct Store { on: bool, seen: Vec<(String, i64)>, parcels: Vec<Parcel>, doubtfu
 // --- Lire un mail ---
 
 /// Minuscules, sans accents ni espaces répétés.
-fn plain(text: &str) -> String {
+pub(crate) fn plain(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars().flat_map(char::to_lowercase) {
         match c {
@@ -98,7 +98,7 @@ fn plain(text: &str) -> String {
     out.trim().to_string()
 }
 
-fn percent(text: &str) -> String {
+pub(crate) fn percent(text: &str) -> String {
     let b = text.as_bytes(); let (mut out, mut i) = (Vec::with_capacity(b.len()), 0);
     while i < b.len() {
         let hex = |x: Option<&u8>| x.and_then(|c| (*c as char).to_digit(16));
@@ -107,7 +107,7 @@ fn percent(text: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-fn base64(text: &str) -> Vec<u8> {
+pub(crate) fn base64(text: &str) -> Vec<u8> {
     let (mut out, mut acc, mut bits) = (Vec::new(), 0u32, 0);
     for c in text.bytes() {
         let v = match c { b'A'..=b'Z' => c - b'A', b'a'..=b'z' => c - b'a' + 26, b'0'..=b'9' => c - b'0' + 52, b'+' => 62, b'/' => 63, _ => continue };
@@ -116,7 +116,7 @@ fn base64(text: &str) -> Vec<u8> {
     }
     out
 }
-fn quoted(text: &str) -> Vec<u8> {
+pub(crate) fn quoted(text: &str) -> Vec<u8> {
     let b = text.as_bytes(); let (mut out, mut i) = (Vec::with_capacity(b.len()), 0);
     while i < b.len() {
         if b[i] != b'=' { out.push(b[i]); i += 1; continue; }
@@ -128,7 +128,7 @@ fn quoted(text: &str) -> Vec<u8> {
     out
 }
 /// Les parties en texte d'un mail brut, décodées. Les pièces jointes sont ignorées.
-fn parts(source: &str, depth: usize) -> String {
+pub(crate) fn parts(source: &str, depth: usize) -> String {
     let text = source.replace("\r\n", "\n");
     let Some((head, body)) = text.split_once("\n\n") else { return String::new() };
     let head = head.replace("\n ", " ").replace("\n\t", " "); let low = head.to_ascii_lowercase();
@@ -226,7 +226,7 @@ fn order(text: &str) -> Option<String> {
     ORDER.captures_iter(text).map(|c| c[1].to_uppercase()).find(|s| s.bytes().filter(u8::is_ascii_digit).count() >= 4)
 }
 
-fn capital(text: &str) -> String { text.split(' ').map(|w| { let mut c = w.chars(); c.next().map_or(String::new(), |f| f.to_uppercase().collect::<String>() + c.as_str()) }).collect::<Vec<_>>().join(" ") }
+pub(crate) fn capital(text: &str) -> String { text.split(' ').map(|w| { let mut c = w.chars(); c.next().map_or(String::new(), |f| f.to_uppercase().collect::<String>() + c.as_str()) }).collect::<Vec<_>>().join(" ") }
 
 enum Reading { Nothing, Doubtful, Found(Found) }
 
@@ -376,7 +376,7 @@ fn read_key(service: &str) -> Option<String> {
 }
 
 /// Lance un programme, lui donne `input`, et l'arrête s'il dépasse `limit` secondes.
-fn feed(program: &str, args: &[&str], input: &str, limit: u64) -> Option<Vec<u8>> {
+pub(crate) fn feed(program: &str, args: &[&str], input: &str, limit: u64) -> Option<Vec<u8>> {
     let mut child = Command::new(program).args(args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
     let (mut stdin, mut stdout, text) = (child.stdin.take()?, child.stdout.take()?, input.to_string());
     let writer = std::thread::spawn(move || { let _ = stdin.write_all(text.as_bytes()); });
@@ -406,7 +406,7 @@ fn ask_poste(key: &str, numbers: &[String]) -> Result<Vec<(String, Live)>, &'sta
 fn path(app: &AppHandle) -> Result<PathBuf, String> { Ok(app.path().data_dir().map_err(|e| e.to_string())?.join("Synapse").join("colis.json")) }
 fn load(file: &PathBuf) -> Store { fs::read_to_string(file).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default() }
 /// Écrit en deux temps, lisible par vous seul.
-fn save(file: &PathBuf, store: &Store) -> Result<(), String> {
+pub(crate) fn save<T: Serialize>(file: &PathBuf, store: &T) -> Result<(), String> {
     let run = || -> std::io::Result<()> {
         if let Some(d) = file.parent() { fs::create_dir_all(d)?; }
         let draft = file.with_extension("tmp"); let _ = fs::remove_file(&draft);
@@ -415,22 +415,30 @@ fn save(file: &PathBuf, store: &Store) -> Result<(), String> {
         let mut f = options.open(&draft)?; f.write_all(&serde_json::to_vec(store)?)?; f.sync_all()?;
         fs::rename(&draft, file)
     };
-    run().map_err(|e| format!("Le suivi des colis n'a pas pu être enregistré : {e}"))
+    run().map_err(|e| format!("L'enregistrement n'a pas abouti : {e}"))
 }
 /// Relit le fichier, le change, l'enregistre. Deux demandes en même temps ne s'écrasent pas.
 fn change<T>(file: &PathBuf, work: impl FnOnce(&mut Store) -> T) -> Result<T, String> {
     let _one = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let mut store = load(file); let out = work(&mut store); save(file, &store)?; Ok(out)
 }
-fn now() -> i64 { SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64) }
+pub(crate) fn now() -> i64 { SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64) }
 
 #[derive(Deserialize, Default)]
 struct Inbox { messages: Vec<Mail>, seen: Vec<(String, i64)>, more: bool, #[serde(default)] failed: usize }
 
-fn read_mail(seen: &[(String, i64)]) -> Option<Inbox> {
-    let params = serde_json::json!({ "days": WINDOW, "seen": seen.iter().map(|s| &s.0).collect::<Vec<_>>(), "subjects": SUBJECTS, "senders": SENDERS, "limit": 80, "seconds": 45 });
+/// Lit les mails dont l'objet ou l'expéditeur convient. `files` : les noms des pièces jointes, à la place du mail brut.
+pub(crate) fn read_mail<T: serde::de::DeserializeOwned>(seen: &[(String, i64)], days: i64, subjects: &str, senders: &str, files: bool) -> Option<T> {
+    let params = serde_json::json!({ "days": days, "seen": seen.iter().map(|s| &s.0).collect::<Vec<_>>(), "subjects": subjects, "senders": senders, "files": files, "limit": 80, "seconds": 45 });
     let script = include_str!("../mac/colis.js").replace("__PARAMS__", &params.to_string());
     serde_json::from_slice(&feed("/usr/bin/osascript", &["-l", "JavaScript", "-"], &script, 150)?).ok()
+}
+
+/// L'accès à Mail : « ok », « ask », « denied », « closed » ou « error ».
+pub(crate) fn mail_access(app: &AppHandle, ask: bool, open: bool) -> Result<String, String> {
+    let mut args = vec!["acces"]; if ask { args.push("--demander"); } if open { args.push("--ouvrir"); }
+    let access = crate::module::ask(app, "synapse-mac", &args, ask)?;
+    Ok(serde_json::from_slice::<serde_json::Value>(&access).ok().and_then(|v| v["state"].as_str().map(String::from)).unwrap_or("error".into()))
 }
 
 #[tauri::command(async)]
@@ -440,12 +448,10 @@ pub fn colis_glance(app: AppHandle, ask: bool, open: bool) -> Result<serde_json:
     if ask { change(&file, |s| s.on = true)?; }
     let store = load(&file);
     if !store.on { return Ok(serde_json::json!({ "state": "ask", "parcels": [] })); }
-    let mut args = vec!["acces"]; if ask { args.push("--demander"); } if open { args.push("--ouvrir"); }
-    let access = crate::module::ask(&app, "synapse-mac", &args, ask)?;
-    let mut state = serde_json::from_slice::<serde_json::Value>(&access).ok().and_then(|v| v["state"].as_str().map(String::from)).unwrap_or("error".into());
+    let mut state = mail_access(&app, ask, open)?;
     let (mut more, mut notice) = (false, None);
     if state == "ok" {
-        match read_mail(&store.seen) {
+        match read_mail::<Inbox>(&store.seen, WINDOW, SUBJECTS, SENDERS, false) {
             Some(read) => {
                 more = read.more;
                 // Un échec de lecture se dit : il ne doit pas passer pour « aucun colis ».

@@ -2,11 +2,14 @@
 // Compilé avec le modèle de PRISM (PRISM/Modele) : les chiffres viennent du même calcul.
 //
 // Sortie : une ligne JSON {"glance":{…}}, {"stocks":{…}} ou {"error":"…"}.
+// `--contrats` : les contrats, pour la reprise dans SYNAPSE.
 // `--bourse` : la bourse, prise dans PRISM Bourse, sinon dans PRISM. `--donnees chemin` sert aux essais.
 
 import Foundation
 
-struct Answer: Encodable { var glance: BudgetGlance?; var stocks: StockGlance?; var error: String? }
+/// Un contrat de PRISM, tel que SYNAPSE le reprend. Le montant est celui de la charge fixe liée, s'il y en a une.
+struct ContractCopy: Encodable { var id, name, provider, kind, end: String; var notice, period: Int; var renews: Bool; var amount: Double; var freq: String; var doneFor: String? }
+struct Answer: Encodable { var glance: BudgetGlance?; var stocks: StockGlance?; var contracts: [ContractCopy]?; var error: String? }
 
 func finish(_ answer: Answer) -> Never {
     let encoder = JSONEncoder()
@@ -34,6 +37,14 @@ for (name, place) in places {
             finish(Answer(error: "Les données de \(name) viennent d'une autre version. Mettez SYNAPSE à jour."))
         }
         isRead = true
+        if arguments.contains("--contrats") {
+            let whole = Ledger(database: database, today: Formats.todayISO())
+            finish(Answer(contracts: whole.contracts.map { contract in
+                let charge = contract.recurrenceID.flatMap { whole.recurrence(id: $0) }
+                return ContractCopy(id: contract.id, name: contract.name, provider: contract.provider ?? "", kind: contract.kind, end: contract.end, notice: contract.notice, period: contract.period,
+                                    renews: contract.renews, amount: charge?.amount ?? contract.amount, freq: charge?.frequency ?? "", doneFor: contract.doneFor)
+            }))
+        }
         let ledger = Ledger(database: database, today: Formats.todayISO(), hiding: database.hiddenAccountIDs(scope: .mine, viewer: nil))
         if !isStocks { finish(Answer(glance: BudgetGlance(ledger: ledger))) }
         if let stocks = StockGlance(ledger: ledger, source: name) { finish(Answer(stocks: stocks)) }

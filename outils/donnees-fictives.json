@@ -1,10 +1,172 @@
-{"format":"balance-export","version":1,"sheets":{
- "Banks":{"columns":["id","name"],"rows":[["b1","Banque fictive"]]},
- "Accounts":{"columns":["id","bank","name","type","class","assetType","start","real","value"],"rows":[
-  ["cc","b1","Compte courant","Courant",null,null,1000,null,null],
-  ["cj","b1","Compte joint","Courant",null,null,5000,null,null]]},
- "Categories":{"columns":["direction","cat","sub"],"rows":[["out","Courses",null],["out","Maison",null]]},
- "Flows":{"columns":["id","date","account","type","amount","cat","sub","label","transfer","cleared","note"],"rows":[
-  ["f1","2026-12-05","cc","out",100,"Courses",null,"Marché",null,null,null],
-  ["f2","2026-12-06","cj","out",900,"Maison",null,"Loyer",null,null,null]]}
-}}
+{
+ "format": "balance-export",
+ "version": 1,
+ "sheets": {
+  "Banks": {
+   "columns": [
+    "id",
+    "name"
+   ],
+   "rows": [
+    [
+     "b1",
+     "Banque fictive"
+    ]
+   ]
+  },
+  "Accounts": {
+   "columns": [
+    "id",
+    "bank",
+    "name",
+    "type",
+    "class",
+    "assetType",
+    "start",
+    "real",
+    "value"
+   ],
+   "rows": [
+    [
+     "cc",
+     "b1",
+     "Compte courant",
+     "Courant",
+     null,
+     null,
+     1000,
+     null,
+     null
+    ],
+    [
+     "cj",
+     "b1",
+     "Compte joint",
+     "Courant",
+     null,
+     null,
+     5000,
+     null,
+     null
+    ]
+   ]
+  },
+  "Categories": {
+   "columns": [
+    "direction",
+    "cat",
+    "sub"
+   ],
+   "rows": [
+    [
+     "out",
+     "Courses",
+     null
+    ],
+    [
+     "out",
+     "Maison",
+     null
+    ]
+   ]
+  },
+  "Flows": {
+   "columns": [
+    "id",
+    "date",
+    "account",
+    "type",
+    "amount",
+    "cat",
+    "sub",
+    "label",
+    "transfer",
+    "cleared",
+    "note"
+   ],
+   "rows": [
+    [
+     "f1",
+     "2026-12-05",
+     "cc",
+     "out",
+     100,
+     "Courses",
+     null,
+     "Marché",
+     null,
+     null,
+     null
+    ],
+    [
+     "f2",
+     "2026-12-06",
+     "cj",
+     "out",
+     900,
+     "Maison",
+     null,
+     "Loyer",
+     null,
+     null,
+     null
+    ]
+   ]
+  },
+  "Recurrences": {
+   "columns": [
+    "id",
+    "type",
+    "amount",
+    "label",
+    "cat",
+    "sub",
+    "account",
+    "dest",
+    "freq",
+    "day",
+    "start",
+    "end",
+    "active",
+    "lastGen"
+   ],
+   "rows": [
+    [
+     "r1",
+     "out",
+     84,
+     "Électricité fictive",
+     "Maison",
+     null,
+     "cj",
+     null,
+     "monthly",
+     12,
+     "2026-01",
+     null,
+     true,
+     null
+    ]
+   ]
+  },
+  "Contracts": {
+   "columns": [
+    "id",
+    "data",
+    "savedAt"
+   ],
+   "rows": [
+    [
+     "k1",
+     "{\"name\": \"Électricité fictive\", \"provider\": \"Énergie fictive\", \"kind\": \"Énergie\", \"end\": \"2027-06-15\", \"notice\": 1, \"period\": 12, \"tacit\": true, \"amount\": 80, \"rec\": \"r1\", \"doneFor\": \"\"}",
+     null
+    ],
+    [
+     "k2",
+     "{\"name\": \"Garantie fictive\", \"kind\": \"Garantie\", \"end\": \"2028-01-10\", \"notice\": 0, \"period\": 12, \"tacit\": false, \"amount\": 0}",
+     null
+    ]
+   ]
+  }
+ }
+}

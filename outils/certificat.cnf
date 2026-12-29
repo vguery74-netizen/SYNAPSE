@@ -1,0 +1,10 @@
+[req]
+distinguished_name = nom
+x509_extensions = usage
+prompt = no
+[nom]
+CN = SYNAPSE
+[usage]
+basicConstraints = critical,CA:false
+keyUsage = critical,digitalSignature
+extendedKeyUsage = critical,codeSigning
