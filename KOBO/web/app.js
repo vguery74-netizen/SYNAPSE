@@ -721,7 +721,7 @@ function renderSug() {
     if (B.basis === "collection") h += `<label><span class="sr">Collection</span><select id="sugCol" class="btn small">${S.collections.map((c) => `<option ${c.name === q.value ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></label>`;
     if (B.basis === "book") h += `<span class="muted" style="font-style:italic">${focus ? "« " + esc(focus.title) + " »" : "aucun livre sélectionné"}</span>`;
   }
-  if (B.open && !S.online) h += `<span class="muted" style="flex:1 1 280px">Activez les fonctions en ligne pour recevoir les suites de vos séries, les mêmes auteurs et les genres de vos collections.</span><button type="button" class="btn small" id="sugEnable">Activer…</button>`;
+  if (B.open && !S.online) h += `<span class="muted offline" title="Suites de vos séries, mêmes auteurs et genres de vos collections">Suites de séries et auteurs proches, une fois les fonctions en ligne activées.</span><button type="button" class="btn small" id="sugEnable">Activer…</button>`;
   else h += `<span style="flex:1"></span>`;
   if (B.open && S.online) h += `<button type="button" class="switch" id="tickToggle" aria-pressed="${B.ticker}" style="color:var(--ink2);font-size:12.5px"><span class="track" aria-hidden="true"></span>Défilement</button>`;
   h += `<button type="button" class="btn small" id="sugToggle" aria-expanded="${B.open}">${B.open ? "Réduire" : "Afficher"}</button></div>`;

@@ -208,6 +208,8 @@ input[type=checkbox]{width:17px;height:17px;accent-color:#10b981}
 .sugbar .bar-head{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:10px 12px 10px 20px}
 .sugbar h2{margin:0;font-size:16px;display:flex;align-items:center;gap:10px}
 .sugbar h2 svg{color:var(--tint)}
+.sugbar .offline{flex:1 1 60px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media (max-width:860px){.sugbar .offline{flex:1 1 0;width:0}}
 .sugbar .seg button{min-height:32px;padding:0 12px}
 .sugscroll{container-type:inline-size;padding:0 20px 12px;overflow-x:auto}
 .sugscroll.auto{overflow:hidden}
