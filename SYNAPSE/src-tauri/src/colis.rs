@@ -425,7 +425,7 @@ fn change<T>(file: &PathBuf, work: impl FnOnce(&mut Store) -> T) -> Result<T, St
 fn now() -> i64 { SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64) }
 
 #[derive(Deserialize, Default)]
-struct Inbox { messages: Vec<Mail>, seen: Vec<(String, i64)>, more: bool }
+struct Inbox { messages: Vec<Mail>, seen: Vec<(String, i64)>, more: bool, #[serde(default)] failed: usize }
 
 fn read_mail(seen: &[(String, i64)]) -> Option<Inbox> {
     let params = serde_json::json!({ "days": WINDOW, "seen": seen.iter().map(|s| &s.0).collect::<Vec<_>>(), "subjects": SUBJECTS, "senders": SENDERS, "limit": 80, "seconds": 45 });
@@ -443,14 +443,18 @@ pub fn colis_glance(app: AppHandle, ask: bool, open: bool) -> Result<serde_json:
     let mut args = vec!["acces"]; if ask { args.push("--demander"); } if open { args.push("--ouvrir"); }
     let access = crate::module::ask(&app, "synapse-mac", &args, ask)?;
     let mut state = serde_json::from_slice::<serde_json::Value>(&access).ok().and_then(|v| v["state"].as_str().map(String::from)).unwrap_or("error".into());
-    let mut more = false;
+    let (mut more, mut notice) = (false, None);
     if state == "ok" {
         match read_mail(&store.seen) {
-            Some(read) => { more = read.more; change(&file, |s| { s.learn(read.messages); for x in read.seen { if !s.seen.iter().any(|y| y.0 == x.0) { s.seen.push(x); } } s.tidy(now()); })?; }
+            Some(read) => {
+                more = read.more;
+                // Un échec de lecture se dit : il ne doit pas passer pour « aucun colis ».
+                if read.failed > 0 { notice = Some("Certains mails n'ont pas pu être lus."); if read.messages.is_empty() { state = "error".into(); } }
+                change(&file, |s| { s.learn(read.messages); for x in read.seen { if !s.seen.iter().any(|y| y.0 == x.0) { s.seen.push(x); } } s.tidy(now()); })?; }
             None => state = "error".into(),
         }
     }
-    let key = read_key(SERVICE); let numbers = load(&file).tracked(); let mut notice = None;
+    let key = read_key(SERVICE); let numbers = load(&file).tracked();
     if let (Some(key), false) = (&key, numbers.is_empty()) {
         match ask_poste(key, &numbers) {
             Ok(found) => change(&file, |s| for (n, l) in found { if let Some(p) = s.parcels.iter_mut().find(|p| p.number.as_ref() == Some(&n)) { p.live = Some(l); } })?,

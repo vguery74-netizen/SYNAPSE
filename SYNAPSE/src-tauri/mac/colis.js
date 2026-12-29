@@ -14,17 +14,18 @@
   const rows = c[0].map((id, i) => ({ id, key: String(c[1][i] || ""), subject: String(c[2][i] || ""), from: String(c[3][i] || ""), date: Math.floor(new Date(c[4][i]).getTime() / 1000) }))
     .filter((r) => r.key && !seen.has(r.key)).sort((a, b) => b.date - a.date);
   const messages = [], passed = [];
-  let more = false;
+  let more = false, failed = 0;
+  // Deux façons de désigner un mail : selon la version de Mail, l'une peut être refusée.
+  const pick = (r) => { try { const m = box.messages.byId(r.id); if (String(m.messageId()) === r.key) return m; } catch (e) {} return recent.whose({ messageId: r.key })[0]; };
   for (const r of rows) {
     if (!wanted.test(plain(r.subject)) && !carriers.test(r.from)) { passed.push([r.key, r.date]); continue; }
     if (messages.length >= P.limit || Date.now() - start > P.seconds * 1000) { more = true; continue; }
     try {
-      const m = box.messages.byId(r.id);
-      if (String(m.messageId()) !== r.key) { more = true; continue; }
+      const m = pick(r);
       const text = String(m.content() || "").slice(0, 20000);
       const source = m.messageSize() < 1500000 ? String(m.source() || "").slice(0, 600000) : "";
       messages.push({ key: r.key.slice(0, 400), subject: r.subject.slice(0, 300), from: r.from.slice(0, 300), date: r.date, text, source });
-    } catch (e) { /* un mail illisible est retenté la fois suivante */ }
+    } catch (e) { failed++; /* un mail illisible est retenté la fois suivante */ }
   }
-  return JSON.stringify({ messages, seen: passed, more });
+  return JSON.stringify({ messages, seen: passed, more, failed });
 })()
