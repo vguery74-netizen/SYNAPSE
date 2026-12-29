@@ -20,6 +20,10 @@ const ICONS = {
   help: '<circle cx="12" cy="12" r="8.500"/><path d="M9.700 9.700a2.400 2.400 0 114 1.800c-.800.600-1.700 1.100-1.700 2.300"/><circle cx="12" cy="16.700" r=".5"/>', chart: '<path d="M5 19V9M10 19V5M15 19v-7M20 19v-11"/>',
   calendar: '<rect x="4" y="5.500" width="16" height="14" rx="2.500"/><path d="M4 10h16M8.500 3.500v3.500M15.500 3.500v3.500"/>', doc: '<path d="M7 3.500h7l4 4v13H7z"/><path d="M14 3.500v4h4M10 12.500h5M10 16h5"/>',
   bank: '<path d="M4 10l8-5.500 8 5.500M5.500 10v8M10 10v8M14 10v8M18.500 10v8M4 19.500h16"/>', shield: '<path d="M12 3.500l7 2.500v5.500c0 4.300-2.900 7.400-7 9-4.100-1.600-7-4.700-7-9V6z"/>', pulse: '<path d="M3 12h4l2.500-6 4 12 2.500-6h5"/>', percent: '<path d="M6 18L18 6"/><circle cx="7.500" cy="7.500" r="2"/><circle cx="16.500" cy="16.500" r="2"/>',
+  basket: '<path d="M4 10h16l-1.500 9h-13zM8 10l3-6M16 10l-3-6"/><path d="M10 13.500v2.500M14 13.500v2.500"/>', car: '<path d="M4 16v-4l2-5h12l2 5v4zM4 12h16"/><circle cx="7.500" cy="16.500" r="1.700"/><circle cx="16.500" cy="16.500" r="1.700"/>',
+  heart: '<path d="M12 20C5 15 3.500 12 3.500 9A4.300 4.300 0 0112 7.500 4.300 4.300 0 0120.500 9c0 3-1.500 6-8.500 11z"/>', gift: '<rect x="4" y="9" width="16" height="11" rx="1.500"/><path d="M4 13h16M12 9v11M12 9C9 9 7.500 7.700 7.500 6.200S10.500 3.500 12 9zM12 9c3 0 4.500-1.300 4.500-2.800S13.500 3.500 12 9z"/>',
+  fork: '<path d="M7 3.500v17M4.500 3.500V8A2.500 2.500 0 007 10.500 2.500 2.500 0 009.500 8V3.500M17 20.500v-17c-2.500 1-3.500 4-3.500 7.500 0 1.500 1 2.500 3.500 2.500"/>', shirt: '<path d="M9 4l-5.500 3L5 11l2.500-1v10h9V10l2.500 1 1.500-4L15 4a3 3 0 01-6 0z"/>',
+  plane: '<path d="M21 3L3 10.500l7 3 3 7z"/><path d="M21 3L10 13.500"/>',
   dot: ''
 };
 const svg = (name) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] ?? ""}</svg>`;
@@ -106,18 +110,33 @@ async function sendToMac(item, message) {
 }
 
 // --- Dessin d'un écran ---
+// Un pictogramme pour les catégories courantes ; les autres gardent leurs initiales.
+const CATEGORY_ICONS = { logement: "home", courses: "basket", transport: "car", transports: "car", sante: "heart", loisirs: "gift", cadeaux: "gift", restaurants: "fork", restaurant: "fork", abonnements: "repeat", habillement: "shirt", impots: "percent", voyages: "plane", vacances: "plane", salaire: "in" };
+const plainText = (text) => String(text ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+const categoryIcon = (item) => [item.title, ...String(item.detail ?? "").split(" · ")].map((part, index) => (index === 0 && item.detail ? null : CATEGORY_ICONS[plainText(part)])).find(Boolean);
 function mark(item) {
   const node = el("span", "badge"); node.setAttribute("aria-hidden", "true");
-  if (item.badge?.text !== undefined) { node.textContent = item.badge.text; node.style.setProperty("--tint", tint(item.badge.hue)); return node; }
+  if (item.badge?.text !== undefined) { const known = categoryIcon(item); if (known) node.innerHTML = svg(known); else node.textContent = item.badge.text; node.style.setProperty("--tint", tint(item.badge.hue)); return node; }
   if (item.badge?.symbol) { node.innerHTML = svg(item.badge.symbol); node.style.setProperty("--tint", TONE_TINT[item.badge.tone] ?? "var(--soft)"); return node; }
   if (item.icon in RUBRIC_HUE && !item.tone) { node.classList.add("square"); node.innerHTML = svg(item.icon); node.style.setProperty("--tint", tint(RUBRIC_HUE[item.icon])); return node; }
   node.innerHTML = svg(item.icon); node.style.setProperty("--tint", TONE_TINT[item.tone] ?? "var(--soft)"); return node;
 }
-// La carte d'un compte : un fond à facettes, comme les faces d'un prisme.
-const FACETS = '<svg class="facets" viewBox="0 0 342 198" preserveAspectRatio="none" aria-hidden="true"><polygon points="0,0 190,0 90,198 0,198" fill="var(--c1)"/><polygon points="190,0 342,0 342,90 150,80" fill="var(--c2)"/><polygon points="150,80 342,90 342,198 230,198" fill="var(--c3)"/><polygon points="90,198 150,80 230,198" fill="var(--c4)"/><polygon points="190,0 150,80 60,62" fill="var(--c5)" opacity=".9"/></svg>';
+// La carte d'un compte : un réseau de points reliés, comme le cerveau de SYNAPSE. Toujours le même dessin, une teinte par nature de compte.
+const NET_HUES = { cash: ["#a855f7", "#7c8cff", "#38bdf8", "#2dd4bf"], savings: ["#10b981", "#2dd4bf", "#38bdf8"], invest: ["#a855f7", "#f43f5e", "#f59e0b"] };
+const NETS = {};
+function net(style) {
+  const hues = NET_HUES[style] ?? NET_HUES.cash, key = hues.join();
+  if (NETS[key]) return NETS[key];
+  let seed = 11; const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const points = Array.from({ length: 85 }, () => [random() * 350 - 10, random() * 210 - 10]);
+  const hue = (x) => hues[Math.max(0, Math.min(hues.length - 1, Math.floor((x / 330) * hues.length)))];
+  const lines = points.flatMap((p, i) => points.map((q, k) => [Math.hypot(p[0] - q[0], p[1] - q[1]), k]).sort((a, b) => a[0] - b[0]).slice(1, 4)
+    .map(([, k]) => `<path d="M${p[0].toFixed(0)} ${p[1].toFixed(0)}L${points[k][0].toFixed(0)} ${points[k][1].toFixed(0)}" stroke="${hue(p[0])}" stroke-opacity=".7"/>`));
+  return NETS[key] = `<svg class="net" viewBox="0 0 330 190" preserveAspectRatio="xMidYMid slice" fill="none" aria-hidden="true">${lines.join("")}${points.map((p) => `<circle cx="${p[0].toFixed(0)}" cy="${p[1].toFixed(0)}" r="1.9" fill="${hue(p[0])}"/>`).join("")}</svg>`;
+}
 function accountCard(card) {
-  const node = el(card.action ? "button" : "div", "acct " + (card.style ?? "cash")); node.setAttribute("role", "listitem"); node.innerHTML = FACETS;
-  const head = el("div", "head"); head.append(el("span", "", card.name), el("b", "", "PRISM"));
+  const node = el(card.action ? "button" : "div", "acct " + (card.style ?? "cash")); node.setAttribute("role", "listitem"); node.innerHTML = net(card.style);
+  const head = el("div", "head", card.name);
   const foot = el("div", "foot"); foot.append(el("span", "", card.left ?? "")); if (card.right) foot.append(el("span", "", card.right));
   node.append(head, el("div", "worth", card.value), foot);
   if (card.action) node.onclick = () => perform(card.action);
@@ -204,7 +223,7 @@ function drawItem(item) {
     const node = el("div", "spark"); const values = item.values; const lo = Math.min(...values), hi = Math.max(...values), span = hi - lo || 1;
     const points = values.map((v, index) => [(index / (values.length - 1)) * 300, 78 - ((v - lo) / span) * 72]);
     const line = points.map((p, index) => (index ? "L" : "M") + p[0].toFixed(1) + " " + p[1].toFixed(1)).join(" ");
-    node.innerHTML = `<svg viewBox="0 0 300 84" preserveAspectRatio="none" role="img" aria-label="${(item.label ?? "Évolution du patrimoine net").replace(/[<>&"]/g, "")}"><path d="${line} L300 84 L0 84 Z" fill="var(--accent)" opacity=".10"/><path d="${line}" fill="none" stroke="var(--accent)" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>`;
+    node.innerHTML = `<svg viewBox="0 0 300 84" preserveAspectRatio="none" role="img" aria-label="${(item.label ?? "Évolution du patrimoine net").replace(/[<>&"]/g, "")}"><path d="${line} L300 84 L0 84 Z" fill="var(--accent)" opacity=".14"/><path d="${line}" fill="none" stroke="var(--accent)" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>`;
     return node;
   }
   if (item.type === "text") return el("div", "text " + (item.style ?? ""), item.text);
@@ -237,7 +256,7 @@ function render(resetScroll = true, restore = false) {
   $("tabs").hidden = false;
   for (const b of $("tabs").children) b.classList.toggle("on", b.dataset.tab === state.stack[0].screen);
   $("back").hidden = state.stack.length < 2;
-  if (scr.error) { $("primary").hidden = true; $("period").replaceChildren(); view.replaceChildren(el("div", "empty", scr.error)); return; }
+  if (scr.error) { $("bar-title").replaceChildren(); $("primary").hidden = true; $("period").replaceChildren(); view.replaceChildren(el("div", "empty", scr.error)); return; }
   $("primary").hidden = !scr.primary;
   $("primary").setAttribute("aria-label", scr.primary?.title ?? "Ajouter");
   $("primary").onclick = () => perform(scr.primary?.action);
@@ -250,14 +269,22 @@ function render(resetScroll = true, restore = false) {
     period.append(prev, label, next);
     if (scr.nav.today) { const now = el("button", "today", "Auj."); now.setAttribute("aria-label", "Revenir à aujourd'hui"); now.onclick = () => perform(scr.nav.today); period.append(now); }
   }
-  const head = el("div", "screen-head"); head.append(el("h1", "screen-title", scr.title)); if (scr.subtitle) head.append(el("div", "screen-sub", scr.subtitle)); nodes.push(head);
+  const head = el("div", "screen-head"), title = el("h1", "screen-title", scr.title), spot = $("bar-title"); head.append(title); if (scr.subtitle) head.append(el("div", "screen-sub", scr.subtitle));
+  // Un titre court se place à côté de la période ; sinon il reste au-dessus du contenu.
+  spot.replaceChildren();
+  if (state.stack.length < 2 && !scr.subtitle) { spot.append(title); if (title.scrollWidth > title.clientWidth) { spot.replaceChildren(); head.append(title); } }
+  if (head.childNodes.length) nodes.push(head);
+  view.classList.toggle("tiles", here.screen === "more");
   if (scr.search !== undefined) {
     const input = el("input", "search"); input.type = "search"; input.placeholder = "Rechercher"; input.value = scr.search; input.enterKeyHint = "search";
     input.setAttribute("aria-label", "Rechercher"); input.onchange = () => { const params = { ...here.params }; if (input.value.trim()) params.query = input.value.trim(); else delete params.query; go(here.screen, params, true); };
     nodes.push(input);
   }
-  if (here.screen === "home") nodes.push(...homeBanners());
-  for (const sec of scr.sections) nodes.push(drawSection(sec));
+  const banners = here.screen === "home" ? homeBanners() : [];
+  nodes.push(...banners.filter((b) => !b.classList.contains("alert")));
+  const sections = scr.sections.map(drawSection);
+  sections.splice(3, 0, ...banners.filter((b) => b.classList.contains("alert")));
+  nodes.push(...sections);
   view.replaceChildren(...nodes);
   if (resetScroll) { view.classList.remove("enter"); void view.offsetWidth; view.classList.add("enter"); }
   if (restore) window.scrollTo(0, here.scroll ?? 0); else if (resetScroll) window.scrollTo(0, 0);
@@ -277,7 +304,7 @@ function homeBanners() {
     const days = state.lastBackup ? Math.floor((Date.parse(today()) - Date.parse(state.lastBackup)) / 86400000) : null;
     if (days === null || days >= 14) {
       const sec = { items: [{ type: "row", icon: "shield", tone: "warn", badge: { symbol: "shield", tone: "warn" }, title: "Copie de secours", detail: days === null ? "Aucune copie n'a encore été faite" : `La dernière date d'il y a ${days} jours`, action: { kind: "app", name: "backup" } }] };
-      const node = drawSection(sec); node.querySelector(".row").onclick = exportBackup; list.push(node);
+      const node = drawSection(sec); node.classList.add("alert"); node.querySelector(".row").onclick = exportBackup; list.push(node);
     }
   }
   return list;
@@ -372,7 +399,7 @@ function openForm(name, params, custom) {
     if (field.type === "hidden") continue;
     if (field.type === "amount" && !lead.querySelector(".amount-hero")) {
       const hero = el("div", "amount-hero"); const input = el("input"); input.id = "f-" + field.id; input.value = field.value ?? ""; input.inputMode = "decimal"; input.placeholder = "0"; input.setAttribute("aria-label", field.label);
-      const fit = () => { input.style.width = Math.max(0.9, Math.min(5.6, (input.value.length || 1) * 0.64 + 0.3)) + "em"; };
+      const fit = () => { input.style.width = Math.max(0.9, Math.min(5.6, (input.value.length || 1) * 0.55 + 0.2)) + "em"; };
       input.oninput = () => { values[field.id] = input.value; fit(); }; fit();
       hero.append(input, el("span", "", "€")); lead.append(hero); if (field.hint) lead.append(el("div", "amount-hint", field.hint));
       continue;
@@ -436,7 +463,7 @@ function openForm(name, params, custom) {
 
 // --- Bienvenue ---
 function welcome() {
-  $("tabs").hidden = true; $("back").hidden = true; $("primary").hidden = true; $("period").replaceChildren();
+  $("tabs").hidden = true; $("back").hidden = true; $("primary").hidden = true; $("period").replaceChildren(); $("bar-title").replaceChildren();
   const box = el("div", "welcome");
   box.append(accountCard({ name: "Votre compte", value: "PRISM", left: "Tout reste sur votre téléphone", style: "cash" }), el("h2", "", "Vos comptes, en clair."), el("p", "", "Comment voulez-vous utiliser PRISM sur cet iPhone ?"));
   const solo = drawSection({ items: [{ type: "row", icon: "home", tone: "accent", title: "iPhone seul", detail: "Tout reste sur ce téléphone", action: { kind: "none" } }], note: "Vous partez d'un premier compte, ou d'une copie de secours." });
@@ -446,7 +473,7 @@ function welcome() {
   box.append(solo, mac); $("view").replaceChildren(box);
 }
 function setupSolo() {
-  $("period").replaceChildren(); const box = el("div", "welcome"); box.append(el("h2", "", "Pour commencer"), el("p", "", "Créez votre premier compte, ou reprenez une copie de secours."));
+  $("period").replaceChildren(); $("bar-title").replaceChildren(); const box = el("div", "welcome"); box.append(el("h2", "", "Pour commencer"), el("p", "", "Créez votre premier compte, ou reprenez une copie de secours."));
   const sec = drawSection({ items: [{ type: "row", title: "Créer mon premier compte", action: { kind: "none" } }, { type: "row", title: "Restaurer une copie de secours", action: { kind: "none" } }, { type: "row", title: "Retour", tone: "soft", action: { kind: "none" } }] });
   const [create, restore, backRow] = sec.querySelectorAll(".row");
   create.onclick = () => openForm(null, null, { title: "Premier compte", submitTitle: "Créer", fields: [{ id: "name", label: "Nom", type: "text", value: "Compte courant" }, { id: "bank", label: "Banque", type: "text", value: "" }, { id: "balance", label: "Solde actuel", type: "amount", value: "" }],
@@ -466,7 +493,7 @@ function setupMac() {
 
 // --- Visite guidée : au premier lancement, et à la demande depuis l'Aide ---
 const TOUR = [
-  { tab: "home", target: ".cards", title: "Vos comptes", text: "Chaque compte est une carte : bleue pour un compte courant, verte pour l'épargne, violette pour un placement. Faites-les défiler de côté, et touchez-en une pour ouvrir le compte." },
+  { tab: "home", target: ".cards", title: "Vos comptes", text: "Chaque compte est une carte, avec une teinte par nature : courant, épargne ou placement. Faites-les défiler de côté, et touchez-en une pour ouvrir le compte." },
   { tab: "home", target: ".actions", title: "Saisir en trois gestes", text: () => state.mode === "mac" ? "Dépense, revenu ou virement : tapez le montant, un libellé, et l'opération part vers le Mac, qui la validera." : "Dépense, revenu ou virement : tapez le montant, un libellé, et enregistrez. Le montant accepte un calcul, comme 12,50+3. Sans catégorie choisie, PRISM reprend celle de vos saisies semblables." },
   { tab: "home", target: ".monthbox", title: "Le mois en une barre", text: "Chaque couleur est une catégorie de dépense. À droite, ce qu'il reste du budget. Dessous : revenus, dépenses et solde de la période. Touchez la barre pour ouvrir le Budget." },
   { tab: "home", target: "#period", title: "Changer de période", text: "Les flèches passent au mois précédent ou suivant. Accueil, Opérations et Budget suivent la même période. « Auj. » ramène à la période en cours." },

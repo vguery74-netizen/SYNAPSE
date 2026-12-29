@@ -7,9 +7,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="PRISM">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="theme-color" content="#F6F5F8" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0F0E14" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="theme-color" content="#05070d">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="icon" href="icon-192.png">
@@ -18,11 +17,12 @@
 <body>
 <header id="bar">
   <button id="back" aria-label="Retour" hidden></button>
-  <div class="gap"></div>
+  <div class="gap" id="bar-title"></div>
   <div id="period"></div>
 </header>
 <main id="view"><div class="empty" id="boot">Démarrage…</div></main>
 <button id="primary" aria-label="Ajouter" hidden></button>
+<div id="fade" aria-hidden="true"></div>
 <nav id="tabs" hidden>
   <button data-tab="home" data-icon="home">Accueil</button>
   <button data-tab="operations" data-icon="list">Opérations</button>
