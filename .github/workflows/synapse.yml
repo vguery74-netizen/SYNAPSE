@@ -85,6 +85,12 @@ jobs:
           MAC=src-tauri/target/release/bundle/macos/SYNAPSE.app/Contents/MacOS/synapse-mac
           plutil -p src-tauri/target/release/bundle/macos/SYNAPSE.app/Contents/Info.plist | grep UsageDescription
           for m in agenda mail; do "$MAC" $m | tee /tmp/m.json; echo; grep -q '"state":"' /tmp/m.json; done
+          "$MAC" acces | tee /tmp/acces.json; echo; grep -q '"state":"' /tmp/acces.json
+          # Le widget Colis : son script doit se compiler ; sur une boîte vide, Mail doit répondre une liste vide.
+          sed 's/__PARAMS__/{"days":30,"seen":[],"subjects":"colis","senders":"laposte","limit":5,"seconds":20}/' src-tauri/mac/colis.js > /tmp/colis.js
+          osacompile -l JavaScript -o /tmp/colis.scpt /tmp/colis.js
+          open -gj -b com.apple.mail || true; sleep 8
+          (osascript -l JavaScript /tmp/colis.js > /tmp/colis.txt 2>&1 & P=$!; sleep 40; kill $P 2>/dev/null || true); echo "COLIS $(cat /tmp/colis.txt)"
           /usr/bin/shortcuts list --folder-name Maison || echo "Pas de dossier Maison : code $?"
           for u in $(grep -oE 'https://[^"]+' src/config.ts | grep -E 'rss|feed'); do echo "$u : $(curl -sSL --compressed --max-time 15 -A 'Mozilla/5.0 (Macintosh) SYNAPSE' -o /tmp/f.xml -w '%{http_code}' "$u" || true), $(grep -oE '<(item|entry)[ >]' /tmp/f.xml | wc -l) titres"; done
       - name: Kobo Manager

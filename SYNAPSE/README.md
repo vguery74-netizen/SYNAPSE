@@ -62,13 +62,16 @@ Réglages : `~/Library/Application Support/Synapse/config.json`, lisible par vou
 
 ## Widgets et routines
 
-- Sept widgets en mode HUD : agenda, mail, maison, kobo, budget, bourse, actualités.
+- Huit widgets en mode HUD : agenda, mail, colis, maison, kobo, budget, bourse, actualités.
 - Clic droit sur un widget, ou Paramètres, « Widgets et actualités », « Déplacer et redimensionner » : glisser pour déplacer, tirer un bord ou un coin pour changer largeur et hauteur (au clavier : flèches, et Majuscule avec les flèches), masquer, ajouter. Les calculs sont dans `src/layout.ts` : grille de 12 points accrochée aux deux bords, jamais de superposition, recherche et dock toujours libres. La disposition est gardée dans `config.json`.
-- Agenda et mail : `src-tauri/mac/main.swift`, en lecture seule. macOS ne demande l'accès qu'après un clic sur « Activer ». Le contenu des mails n'est jamais lu.
+- Agenda et mail : `src-tauri/mac/main.swift`, en lecture seule. macOS ne demande l'accès qu'après un clic sur « Activer ». Le widget Mail ne lit jamais le contenu des mails.
+- Colis : `src-tauri/src/colis.rs` et `src-tauri/mac/colis.js`. Après un accord à part, lit dans la boîte de réception les mails de commande et de livraison des 30 derniers jours, par des règles fixes, sans IA. Le contenu n'est lu qu'une fois et n'est pas gardé. `colis.json` (lisible par l'utilisateur seul) garde marchand, transporteur, numéro, étapes et identifiants des mails, 60 jours au plus.
+  - Aucun lien reçu par mail n'est ouvert : les pages de suivi sont construites sur les sites officiels. Un mail au nom d'un transporteur mais envoyé d'une autre adresse est écarté et compté.
+  - Statut direct des Colissimo et Chronopost par le service « Suivi v2 » de La Poste, si l'utilisateur donne une clé. Elle est rangée dans le trousseau par `/usr/bin/security` : un autre programme de la même session pourrait la relire par le même outil. Seuls les numéros de colis sont envoyés.
 - Budget et bourse : le module de PRISM, sur les cours déjà relevés. Aucun téléchargement de cours.
 - Maison : les raccourcis rangés dans le dossier « Maison » de l'app Raccourcis, et seulement ceux-là. Aucune confirmation : n'y rangez pas l'ouverture d'une porte.
-- Actualités : seul widget qui utilise Internet, par des flux RSS en https.
-- Rien n'est écrit sur le disque : les données des widgets restent en mémoire et ne sont pas relues quand SYNAPSE est masqué.
+- Actualités : par des flux RSS en https. C'est le seul widget qui utilise Internet, avec Colis si une clé La Poste est enregistrée.
+- Rien n'est écrit sur le disque, sauf le suivi des colis : les données des widgets restent en mémoire et ne sont pas relues quand SYNAPSE est masqué.
 - Routine Matin : agenda, mails, budget et actualités mis en avant, avec un résumé assemblé sans IA. Elle ouvre Mail en arrière-plan si besoin.
 
 ## Kobo

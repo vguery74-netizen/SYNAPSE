@@ -19,15 +19,21 @@ describe("config.json", () => {
   it("n'installe que Budget, Bourse et Kobo, et la routine Matin", () => { expect(DEFAULT_CONFIG.tools.map((x) => x.name)).toEqual(["Budget", "Bourse", "Kobo"]); expect(DEFAULT_CONFIG.routines.map((r) => r.name)).toEqual(["Matin"]); });
   it("ajoute les widgets et Matin une seule fois, sans toucher au reste", () => {
     const mine = { id: "r", name: "R", toolIds: ["budget"] }, first = readConfig({ version: 2, tools: DEFAULT_CONFIG.tools, routines: [mine] });
-    expect(first.routines.map((r) => r.id)).toEqual(["matin", "r"]); expect(first.widgets).toHaveLength(7);
+    expect(first.routines.map((r) => r.id)).toEqual(["matin", "r"]); expect(first.widgets).toHaveLength(8);
     expect(readConfig({ ...first, routines: first.routines.slice(1), widgets: [] })).toMatchObject({ widgets: [], routines: [{ id: "r" }] });
     expect(readConfig({ version: 2, routines: [1, 2, 3, 4].map((n) => ({ ...mine, id: `r${n}` })) }).routines).toHaveLength(4);
   });
   it("ajoute Kobo une seule fois, sans remettre un widget retiré", () => {
     const before = { ...DEFAULT_CONFIG, version: 3, tools: DEFAULT_CONFIG.tools.slice(0, 2), widgets: ["agenda"] }, after = readConfig(before);
-    expect(after.tools.at(-1)).toMatchObject({ id: "kobo", type: "module" }); expect(after.widgets).toEqual(["agenda", "kobo"]);
+    expect(after.tools.at(-1)).toMatchObject({ id: "kobo", type: "module" }); expect(after.widgets).toEqual(["agenda", "colis", "kobo"]);
     expect(readConfig({ ...after, tools: after.tools.slice(0, 2), widgets: [] })).toMatchObject({ widgets: [], tools: [{ id: "budget" }, { id: "bourse" }] });
     expect(targetProblem("module", "autre")).not.toBeNull();
+  });
+  it("ajoute Colis une seule fois à une installation d'avant", () => {
+    const after = readConfig({ ...DEFAULT_CONFIG, version: 4, widgets: ["mail", "kobo"] }); expect(after.widgets).toEqual(["mail", "colis", "kobo"]);
+    expect(readConfig({ ...after, widgets: ["mail"] }).widgets).toEqual(["mail"]); expect(after.tools).toEqual(DEFAULT_CONFIG.tools);
+    const one = (step: "pickup" | "delivered") => ({ id: step, merchant: "M", step, date: 0, isLive: false, isTracked: false });
+    expect(brief({ colis: { state: "ok", parcels: [one("pickup"), one("delivered")] } }, ["colis"])).toBe("1 colis attendu, dont 1 à retirer.");
   });
   it("garde une source d'actualité valable, sinon remet celle de départ", () => {
     const f = readConfig({ version: 3, feeds: [{ id: "une", url: "https://a.fr/rss" }, { id: "eco", url: "http://b.fr" }] }).feeds;

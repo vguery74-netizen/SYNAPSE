@@ -12,6 +12,8 @@ export function brief(data: Data, widgets: WidgetId[], now = new Date()): string
     parts.push(today.length ? `${n(today.length, "rendez-vous", "rendez-vous")} aujourd'hui${next ? `, le prochain à ${hour(next)}` : ""}` : "Aucun rendez-vous aujourd'hui");
   }
   if (widgets.includes("mail") && data.mail?.state === "ok") parts.push(n(data.mail.unread ?? 0, "mail non lu", "mails non lus") ?? "Aucun mail non lu");
+  const parcels = (data.colis?.parcels ?? []).filter((p) => !["delivered", "returned", "cancelled"].includes(p.step)), here = parcels.filter((p) => p.step === "pickup").length;
+  if (widgets.includes("colis") && data.colis?.state === "ok") parts.push(parcels.length ? `${n(parcels.length, "colis attendu", "colis attendus")}${here ? `, dont ${here} à retirer` : ""}` : "Aucun colis attendu");
   if (widgets.includes("budget") && data.budget) parts.push(`${data.budget.lead} : ${data.budget.amount}`);
   if (widgets.includes("bourse") && data.bourse) parts.push(`Bourse : ${data.bourse.value}`);
   return parts.join(". ") + (parts.length ? "." : "");

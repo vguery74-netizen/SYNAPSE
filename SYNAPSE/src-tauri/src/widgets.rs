@@ -127,7 +127,7 @@ pub fn open_widget(app: AppHandle, widget: String) -> Result<(), String> {
         "bourse" => open(&["-a", "PRISM Bourse"]).map_err(|_| "PRISM Bourse est introuvable sur ce Mac.".into()),
         "kobo" => crate::kobo::open(&app),
         "agenda" => open(&["-b", "com.apple.iCal"]),
-        "mail" => open(&["-b", "com.apple.mail"]),
+        "mail" | "colis" => open(&["-b", "com.apple.mail"]),
         "maison" => open(&["-b", "com.apple.Home"]),
         "raccourcis" => open(&["-b", "com.apple.shortcuts"]),
         _ => Err("Widget inconnu.".into()),

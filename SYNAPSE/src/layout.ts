@@ -15,6 +15,7 @@ export const MIN = { w: 18, h: 8 };
 const at = (id: WidgetId, side: Side, row: number, h: number): Slot => ({ id, side, col: 0, row, w: 25, h });
 export const DEFAULT_LAYOUT: Slot[] = [
   at("agenda", "left", 0, 13), at("mail", "left", 13, 19), at("maison", "left", 32, 13), at("kobo", "left", 45, 13),
+  { id: "colis", side: "left", col: 25, row: 39, w: 25, h: 19 },
   at("budget", "right", 0, 19), at("bourse", "right", 19, 19), at("actus", "right", 38, 19),
 ];
 

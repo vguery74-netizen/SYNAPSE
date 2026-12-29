@@ -1,16 +1,16 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { BookOpen, CalendarDays, CandlestickChart, House, Mail, Newspaper, Wallet, X, type LucideIcon } from "lucide-react";
-import { agendaGlance, budgetGlance, homeScenes, isMac, koboGlance, mailGlance, news, openArticle, openMail, openWidget, runScene, stockGlance, type Access, type Agenda, type Article, type Glance, type KoboGlance, type Mails, type Stocks } from "./backend";
+import { BookOpen, CalendarDays, CandlestickChart, Check, House, Mail, Newspaper, Package, Wallet, X, type LucideIcon } from "lucide-react";
+import { agendaGlance, budgetGlance, colisDone, colisForget, colisGlance, colisHasKey, colisKey, colisOpen, hideWindow, homeScenes, isMac, koboGlance, mailGlance, news, openArticle, openMail, openWidget, runScene, stockGlance, type Access, type Agenda, type Article, type Glance, type KoboGlance, type Mails, type Parcel, type Parcels, type Stocks } from "./backend";
 import { hour } from "./brief";
 import { WIDGETS, type Config, type Feed, type WidgetId } from "./config";
 import { aim, arrange, DEFAULT_LAYOUT, fits, rect, STEP, stretch, type Placed, type Slot } from "./layout";
 import { Modal } from "./Modal";
 
-const ICON: Record<WidgetId, LucideIcon> = { agenda: CalendarDays, mail: Mail, maison: House, budget: Wallet, bourse: CandlestickChart, kobo: BookOpen, actus: Newspaper };
+const ICON: Record<WidgetId, LucideIcon> = { agenda: CalendarDays, mail: Mail, colis: Package, maison: House, budget: Wallet, bourse: CandlestickChart, kobo: BookOpen, actus: Newspaper };
 /** Âge, en secondes, au-delà duquel un widget relit sa source quand SYNAPSE s'affiche. */
-const AGE: Record<WidgetId, number> = { agenda: 60, mail: 120, maison: 300, kobo: 60, budget: 30, bourse: 120, actus: 900 };
+const AGE: Record<WidgetId, number> = { agenda: 60, mail: 120, colis: 600, maison: 300, kobo: 60, budget: 30, bourse: 120, actus: 900 };
 
-export interface Data { agenda?: Agenda; mail?: Mails; maison?: string[]; kobo?: KoboGlance; budget?: Glance; bourse?: Stocks; actus?: Record<string, Article[]> }
+export interface Data { agenda?: Agenda; mail?: Mails; colis?: Parcels; maison?: string[]; kobo?: KoboGlance; budget?: Glance; bourse?: Stocks; actus?: Record<string, Article[]> }
 type Errors = Partial<Record<WidgetId, string>>;
 type Load = (id: WidgetId, how?: { ask?: boolean; open?: boolean; force?: boolean }) => Promise<void>;
 export interface Desk { data: Data; errors: Errors; busy: ReadonlySet<WidgetId>; load: Load; loadAll: (force?: boolean, open?: boolean, only?: WidgetId[]) => Promise<void> }
@@ -25,14 +25,15 @@ export function useDesk(config: Config, on: boolean): Desk {
     if (running.current.has(id) || (fresh && !how.force && !how.ask && !how.open)) return;
     running.current.add(id); setBusy(new Set(running.current));
     try {
-      const value = id === "agenda" ? await agendaGlance(how.ask) : id === "mail" ? await mailGlance(how.ask, how.open) : id === "maison" ? await homeScenes() : id === "kobo" ? await koboGlance() : id === "budget" ? await budgetGlance() : id === "bourse" ? await stockGlance()
+      const value = id === "agenda" ? await agendaGlance(how.ask) : id === "mail" ? await mailGlance(how.ask, how.open) : id === "colis" ? await colisGlance(how.ask, how.open) : id === "maison" ? await homeScenes() : id === "kobo" ? await koboGlance() : id === "budget" ? await budgetGlance() : id === "bourse" ? await stockGlance()
         : await (async () => {
           const got = await Promise.allSettled(feeds.current.map(async (f) => [f.id, await news(f.id)] as const));
           const ok = got.flatMap((g) => (g.status === "fulfilled" ? [g.value] : []));
           if (!ok.length) throw new Error(feeds.current.length ? "Les médias ne répondent pas. Vérifiez la connexion à Internet." : "Aucune source. Ajoutez-en une dans les réglages des widgets.");
           return Object.fromEntries(ok);
         })();
-      at.current[id] = Date.now();
+      // Une grosse boîte se lit en plusieurs fois : la suite est demandée au prochain passage.
+      at.current[id] = Date.now() - (id === "colis" && (value as Parcels).more ? AGE.colis * 1000 : 0);
       setData((d) => ({ ...d, [id]: value })); setErrors((e) => ({ ...e, [id]: undefined }));
     } catch (e) {
       // Une erreur ne se répète pas en boucle : la source est retentée au même rythme que les autres.
@@ -43,7 +44,7 @@ export function useDesk(config: Config, on: boolean): Desk {
   }, []);
   const shown = config.widgets.join();
   const loadAll = useCallback(async (force = false, open = false, only?: WidgetId[]) => {
-    await Promise.all((only ?? (shown.split(",").filter(Boolean) as WidgetId[])).map((id) => load(id, { force, open: open && id === "mail" })));
+    await Promise.all((only ?? (shown.split(",").filter(Boolean) as WidgetId[])).map((id) => load(id, { force, open: open && (id === "mail" || id === "colis") })));
   }, [shown, load]);
   useEffect(() => {
     if (!on) return;
@@ -60,6 +61,15 @@ export function useDesk(config: Config, on: boolean): Desk {
 
 const sender = (from: string) => from.replace(/\s*<[^>]*>\s*$/, "").replace(/^"|"$/g, "") || from;
 
+const ASK = { agenda: "Vos rendez-vous d'aujourd'hui et de demain.", mail: "Vos mails non lus : expéditeur et objet.", colis: "Vos commandes en attente, d'après vos mails de commande et de livraison des 30 derniers jours, lus sur ce Mac." };
+const STEPS: Record<Parcel["step"], string> = { ordered: "Commandé", prepared: "En préparation", shipped: "En chemin", out: "En livraison", pickup: "À retirer", problem: "Incident de livraison", returned: "Retourné à l'expéditeur", cancelled: "Annulé", delivered: "Livré" };
+const TINT: Partial<Record<Parcel["step"], string>> = { out: "#86efac", pickup: "#fbbf24", problem: "#fda4af", returned: "#fda4af", delivered: "#86efac" };
+/** L'heure pour aujourd'hui, sinon « hier » ou la date. */
+const when = (at: number) => {
+  const d = new Date(at * 1000), days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(d).setHours(0, 0, 0, 0)) / 864e5);
+  return days <= 0 ? d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) : days === 1 ? "hier" : d.toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
+};
+
 const small = "h-9 rounded-full bg-white/12 px-4 text-[14px] hover:bg-white/20 disabled:opacity-45";
 const line = "flex w-full items-baseline gap-2.5 rounded-lg py-1 text-left text-[14px] leading-snug text-white/85 hover:text-white";
 
@@ -73,13 +83,18 @@ export function Desktop({ config, desk, on, focus, say, leave, settings, editing
   if (editing) before.current ??= { widgets: config.widgets, layout: config.layout }; else before.current = null;
 
   // L'accès à Calendrier ou à Mail se demande par un bouton : macOS ne pose aucune question à l'improviste.
-  const gate = (id: "agenda" | "mail", state: Access): ReactNode => ({
-    ask: <><p className="text-[14px] text-white/70">{id === "agenda" ? "Vos rendez-vous d'aujourd'hui et de demain." : "Vos mails non lus : expéditeur et objet."}</p><button className={`${small} mt-2`} disabled={busy.has(id)} onClick={() => void load(id, { ask: true })}>Activer</button></>,
+  const gate = (id: "agenda" | "mail" | "colis", state: Access): ReactNode => ({
+    ask: <><p className="text-[14px] text-white/70">{ASK[id]}</p><button className={`${small} mt-2`} disabled={busy.has(id)} onClick={() => void load(id, { ask: true })}>{id === "colis" && busy.has(id) ? "Lecture de Mail…" : "Activer"}</button></>,
     denied: <p className="text-[14px] text-white/70">Accès refusé. Autorisez SYNAPSE dans Réglages Système, Confidentialité et sécurité, {id === "agenda" ? "Calendriers" : "Automatisation"}.</p>,
     closed: <><p className="text-[14px] text-white/70">Mail est fermée.</p><button className={`${small} mt-2`} disabled={busy.has(id)} onClick={() => void load(id, { open: true })}>{busy.has(id) ? "Ouverture…" : "Ouvrir en arrière-plan"}</button></>,
     error: <p className="text-[14px] text-white/70">{id === "agenda" ? "Calendrier" : "Mail"} ne répond pas. Nouvel essai dans un instant.</p>,
     ok: null,
   })[state];
+
+  // Un colis classé à la main reste annulable jusqu'à la prochaine lecture.
+  const [gone, setGone] = useState<ReadonlySet<string>>(new Set());
+  useEffect(() => setGone(new Set()), [data.colis]);
+  const sort = (p: Parcel, done: boolean) => void colisDone(p.id, done).then(() => setGone((g) => { const next = new Set(g); if (done) next.add(p.id); else next.delete(p.id); return next; })).catch((e) => say(String(e), "#F43F5E"));
 
   // `z` est la place du contenu, en points. Chaque widget montre ce qui tient, du plus utile au moins utile ; le reste défile.
   const body: Record<WidgetId, (z: Room) => ReactNode> = {
@@ -87,6 +102,24 @@ export function Desktop({ config, desk, on, focus, say, leave, settings, editing
       : data.agenda.events.slice(0, many(z.h, 27)).map((e, i) => <p key={i} className="flex items-baseline gap-2.5 py-1 text-[14px] leading-snug"><i className="size-2 shrink-0 self-center rounded-full" style={{ background: e.color }} aria-hidden /><span className="w-[52px] shrink-0 text-white/65 tabular-nums">{hour(e)}</span><span className="min-w-0 truncate text-white/90">{e.title}</span>{e.tomorrow && <span className="ml-auto shrink-0 text-[13px] text-white/55">demain</span>}</p>)),
     mail: (z) => data.mail && (data.mail.state !== "ok" ? gate("mail", data.mail.state) : !data.mail.unread ? <p className="text-[14px] text-white/70">Aucun mail non lu.</p>
       : data.mail.messages?.length ? data.mail.messages.slice(0, many(z.h, z.h < 96 ? 28 : 48)).map((m) => <button key={m.id} onClick={() => void attempt(openMail(m.id))} className="block w-full py-1 text-left hover:text-white"><span className="block truncate text-[14px] text-white/90">{m.subject}</span>{z.h >= 96 && <span className="block truncate text-[13px] text-white/60">{sender(m.from)}</span>}</button>) : <p className="text-[14px] text-white/70">Les mails non lus sont plus anciens.</p>),
+    colis: (z) => {
+      const c = data.colis; if (!c) return null;
+      if (!c.parcels.length && c.state !== "ok") return gate("colis", c.state);
+      const doubt = c.doubtful ? `${c.doubtful} mail${c.doubtful > 1 ? "s suspects écartés" : " suspect écarté"}` : null;
+      const note = c.notice ?? (c.state === "closed" ? "Mail est fermée : la liste n'est pas à jour." : c.state !== "ok" ? "Mail n'est pas lisible : la liste n'est pas à jour." : c.more ? "Lecture des mails en cours…" : doubt);
+      if (!c.parcels.length) return <><p className="text-[14px] text-white/70">{c.more ? "Lecture des mails en cours…" : "Aucun colis attendu."}</p>{doubt && <p className="mt-1 text-[13px] text-[#fbbf24]">{doubt}</p>}</>;
+      return <>
+        {note && z.h >= 70 && <p className="mb-0.5 truncate text-[13px] text-[#fbbf24]" title={note === doubt ? "Il se présente comme un transporteur, mais son adresse n'est pas la sienne." : note}>{note}</p>}
+        {c.parcels.map((p) => gone.has(p.id) ? <p key={p.id} className="flex h-12 items-center justify-between text-[14px] text-white/60"><span className="truncate">{p.merchant} : classé</span><button className="shrink-0 px-2 text-[13px] text-white/85 hover:text-white" onClick={() => sort(p, false)}>Annuler</button></p>
+          : <div key={p.id} className="flex h-12 items-center gap-1.5">
+            <button className="min-w-0 flex-1 text-left hover:text-white" title={[p.label ?? STEPS[p.step], p.carrier, p.number].filter(Boolean).join(", ")} onClick={() => { if (!isMac) { say("Aperçu : le suivi officiel s'ouvrirait ici"); return; } void colisOpen(p.id).then(async (copied) => { if (copied) { say("Numéro copié : collez-le sur la page du transporteur"); await new Promise((r) => setTimeout(r, 900)); } await leave(); }).catch((e) => say(String(e), "#F43F5E")); }}>
+              <span className="flex items-baseline gap-2"><span className="min-w-0 flex-1 truncate text-[14px] text-white/90">{p.merchant}</span><span className="shrink-0 text-[13px] text-white/55">{when(p.date)}</span></span>
+              <span className="block truncate text-[13px]" style={{ color: TINT[p.step] ?? "rgb(255 255 255 / .65)" }}>{p.label || [STEPS[p.step], p.carrier].filter(Boolean).join(", ")}</span>
+            </button>
+            {p.step !== "delivered" && <button aria-label={`${p.merchant} : reçu`} title="Reçu, ou à ne plus suivre" onClick={() => sort(p, true)} className="grid size-8 shrink-0 place-items-center rounded-full text-white/50 hover:bg-white/12 hover:text-white"><Check size={16} strokeWidth={1.8} aria-hidden /></button>}
+          </div>)}
+      </>;
+    },
     maison: () => data.maison && (data.maison.length ? <div className="flex flex-wrap gap-2">{data.maison.map((s) => <button key={s} className={small} disabled={!!scene} onClick={() => { setScene(s); void runScene(s).then(() => say(isMac ? `${s} : c'est fait` : `Aperçu : ${s} se lancerait ici`)).catch((e) => say(String(e), "#F43F5E")).finally(() => setScene(null)); }}>{scene === s ? "En cours…" : s}</button>)}</div>
       : <><p className="text-[14px] text-white/70">Rangez vos scènes dans un dossier « Maison » de Raccourcis.</p><button className={`${small} mt-2`} onClick={() => void attempt(openWidget("raccourcis"))}>Ouvrir Raccourcis</button></>),
     kobo: (z) => data.kobo && (data.kobo.state === "denied" ? <p className="text-[14px] text-white/70">Accès refusé. Autorisez SYNAPSE dans Réglages Système, Confidentialité et sécurité, Fichiers et dossiers.</p>
@@ -155,7 +188,7 @@ export function Desktop({ config, desk, on, focus, say, leave, settings, editing
 
   const card = (p: Placed) => {
     const id = p.id, Icon = ICON[id], dim = focus && !focus.includes(id), info = WIDGETS.find((x) => x.id === id)!, mine = held?.slot.id === id, moving = mine && !from.current?.edges;
-    const count = id === "mail" && data.mail?.state === "ok" ? data.mail.unread : 0;
+    const count = id === "mail" && data.mail?.state === "ok" ? data.mail.unread : id === "colis" ? data.colis?.parcels.filter((p) => !gone.has(p.id) && !["delivered", "returned", "cancelled"].includes(p.step)).length : 0;
     const x = moving ? from.current!.at.x + held!.dx : p.x, y = moving ? from.current!.at.y + held!.dy : p.y;
     const drop = () => { if (held) keep(first(held.slot)); from.current = null; setHeld(null); };
     return (
@@ -218,7 +251,7 @@ const ORDER = WIDGETS.map((x) => x.id);
 const source = (f: Feed) => { try { return new URL(f.url).hostname.replace(/^www\./, ""); } catch { return ""; } };
 
 /** Choisir les widgets affichés et les sources d'actualité. */
-export function WidgetsPanel({ config, close, place, change }: { config: Config; close: () => void; place: () => void; change: (p: Partial<Pick<Config, "widgets" | "feeds">>) => void }) {
+export function WidgetsPanel({ config, close, place, change, reload }: { reload: (id: WidgetId) => void; config: Config; close: () => void; place: () => void; change: (p: Partial<Pick<Config, "widgets" | "feeds">>) => void }) {
   const [urls, setUrls] = useState(() => Object.fromEntries(config.feeds.map((f) => [f.id, f.url]))), [error, setError] = useState<string | null>(null);
   const submit = () => {
     const bad = config.feeds.find((f) => { try { return new URL(urls[f.id].trim()).protocol !== "https:"; } catch { return true; } });
@@ -232,10 +265,28 @@ export function WidgetsPanel({ config, close, place, change }: { config: Config;
         <div className="mb-5 grid grid-cols-2 gap-2">{WIDGETS.map((w) => { const on = config.widgets.includes(w.id), Icon = ICON[w.id]; return <button type="button" key={w.id} role="switch" aria-checked={on} onClick={() => change({ widgets: on ? config.widgets.filter((x) => x !== w.id) : [...config.widgets, w.id] })} className={`flex h-11 items-center gap-2.5 rounded-full border px-4 text-[15px] ${on ? "border-white/40 bg-white/12 text-white" : "border-white/12 text-white/65 hover:text-white"}`}><Icon size={17} strokeWidth={1.6} aria-hidden />{w.name}</button>; })}</div>
         {innerWidth >= 1024 && <button type="button" onClick={place} className="mb-5 h-11 w-full rounded-full bg-white/12 text-[15px] hover:bg-white/20">Déplacer et redimensionner</button>}
         {config.feeds.map((f) => <label key={f.id} className="mb-3 grid gap-1.5 text-[13px] text-white/70">{f.name}, adresse du flux RSS<input className="field" type="text" inputMode="url" spellCheck={false} value={urls[f.id]} onChange={(e) => { setUrls({ ...urls, [f.id]: e.target.value }); setError(null); }} /></label>)}
+        {config.widgets.includes("colis") && <ParcelSettings changed={() => reload("colis")} />}
         {error && <p role="alert" className="mb-3 text-[14px] text-[#fda4af]">{error}</p>}
-        <p className="mb-4 text-[13px] text-white/65">Seules les actualités passent par Internet. Agenda, mails et montants restent sur ce Mac.</p>
+        <p className="mb-4 text-[13px] text-white/65">Seules les actualités passent par Internet, et les numéros de colis si vous ajoutez une clé La Poste. Agenda, mails et montants restent sur ce Mac.</p>
         <div className="flex justify-end"><button className="h-11 rounded-full bg-white/90 px-5 text-[15px] font-medium text-[#05070d] hover:bg-white">Terminé</button></div>
       </form>
     </Modal>
+  );
+}
+
+/** La clé La Poste et l'effacement du suivi. La clé va droit dans le trousseau : elle n'est jamais relue ici. */
+function ParcelSettings({ changed }: { changed: () => void }) {
+  const [has, setHas] = useState<boolean | null>(null), [key, setKey] = useState(""), [note, setNote] = useState<string | null>(null), [sure, setSure] = useState(false);
+  useEffect(() => { void colisHasKey().then(setHas).catch(() => setHas(false)); }, []);
+  const keep = (value: string) => void colisKey(value).then(() => { setKey(""); setHas(!!value); setNote(value ? "Clé rangée dans le trousseau." : "Clé retirée."); changed(); }).catch((e) => setNote(String(e)));
+  return (
+    <fieldset className="mb-4 rounded-[20px] border border-white/12 p-4">
+      <legend className="px-1.5 text-[14px]">Colis</legend>
+      {has ? <p className="flex items-center justify-between gap-3 text-[14px] text-white/80">Suivi direct La Poste actif<button type="button" className={small} onClick={() => keep("")}>Retirer la clé</button></p> : <>
+        <label className="grid gap-1.5 text-[13px] text-white/70">Clé La Poste, facultative : statut direct des Colissimo et Chronopost<input className="field" type="password" autoComplete="off" spellCheck={false} value={key} onChange={(e) => { setKey(e.target.value); setNote(null); }} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (key.trim()) keep(key.trim()); } }} /></label>
+        <div className="mt-2.5 flex flex-wrap gap-2"><button type="button" className={small} disabled={!key.trim()} onClick={() => keep(key.trim())}>Enregistrer la clé</button><button type="button" className={small} onClick={() => void openArticle("https://developer.laposte.fr").then(hideWindow).catch((e) => setNote(String(e)))}>Obtenir une clé</button></div></>}
+      <button type="button" className="mt-3 text-[13px] text-white/65 underline decoration-white/30 underline-offset-4 hover:text-white" onClick={() => { if (!sure) { setSure(true); return; } void colisForget().then(() => { setSure(false); setHas(false); setNote("Suivi effacé. Vos mails n'ont pas été touchés."); changed(); }).catch((e) => setNote(String(e))); }}>{sure ? "Confirmer : effacer le suivi et la clé" : "Effacer le suivi des colis"}</button>
+      {note && <p role="status" className="mt-2 text-[13px] text-white/80">{note}</p>}
+    </fieldset>
   );
 }

@@ -81,7 +81,7 @@ export interface Article { title: string; link: string }
 export async function stockGlance(): Promise<Stocks> {
   return isMac ? invoke("stock_glance") : { value: "12 480,20 €", gain: "+1 480,20 € (+13,5 %)", isGainDown: false, change: "−64,10 €", isChangeDown: true, date: "24 déc. 2026", isPartial: false, source: "PRISM", moves: [{ name: "Titre fictif A", change: "−2,1 %", isDown: true }, { name: "Titre fictif B", change: "+1,4 %", isDown: false }, { name: "Titre fictif C", change: "+0,3 %", isDown: false }] };
 }
-const allowed = { agenda: false, mail: false };
+const allowed = { agenda: false, mail: false, colis: false };
 export async function agendaGlance(ask = false): Promise<Agenda> {
   if (isMac) return invoke("agenda_glance", { ask });
   allowed.agenda ||= ask;
@@ -94,6 +94,27 @@ export async function mailGlance(ask = false, open = false): Promise<Mails> {
   allowed.mail ||= ask || open;
   return allowed.mail ? { state: "ok", unread: 3, messages: [{ from: "Expéditeur fictif <a@exemple.invalid>", subject: "Compte rendu de la réunion", id: "1" }, { from: "Boutique fictive <b@exemple.invalid>", subject: "Votre commande est en route", id: "2" }, { from: "Association fictive <c@exemple.invalid>", subject: "Invitation de janvier", id: "3" }] } : { state: "ask" };
 }
+export type ParcelStep = "ordered" | "prepared" | "shipped" | "out" | "pickup" | "problem" | "returned" | "cancelled" | "delivered";
+export interface Parcel { id: string; merchant: string; carrier?: string | null; number?: string | null; step: ParcelStep; date: number; label?: string | null; isLive: boolean; isTracked: boolean }
+export interface Parcels { state: Access; parcels: Parcel[]; doubtful?: number; hasKey?: boolean; notice?: string | null; more?: boolean }
+const sampleKey = { has: false };
+export async function colisGlance(ask = false, open = false): Promise<Parcels> {
+  if (isMac) return invoke("colis_glance", { ask, open });
+  allowed.colis ||= ask || open;
+  if (!allowed.colis) return { state: "ask", parcels: [] };
+  const at = (days: number) => Date.now() / 1000 - days * 86400;
+  return { state: "ok", doubtful: 1, hasKey: sampleKey.has, parcels: [
+    { id: "1", merchant: "Librairie fictive", carrier: "Mondial Relay", number: "12345678", step: "pickup", date: at(0.1), isLive: false, isTracked: true },
+    { id: "2", merchant: "Boutique fictive", carrier: "Colissimo", number: "6M17554710224", step: "out", date: at(0.05), label: "Votre colis est en cours de livraison", isLive: true, isTracked: true },
+    { id: "3", merchant: "Magasin fictif", carrier: "DPD", number: "01234567890123", step: "shipped", date: at(1.2), isLive: false, isTracked: true },
+    { id: "4", merchant: "Atelier fictif", step: "ordered", date: at(4), isLive: false, isTracked: false }] };
+}
+export async function colisDone(id: string, done: boolean): Promise<void> { if (isMac) await invoke("colis_done", { id, done }); }
+/** Ouvre la page officielle du transporteur, sinon le mail. Rend vrai si le numéro vient d'être copié. */
+export async function colisOpen(id: string): Promise<boolean> { return isMac ? invoke("colis_open", { id }) : false; }
+export async function colisHasKey(): Promise<boolean> { return isMac ? invoke("colis_has_key") : sampleKey.has; }
+export async function colisKey(key: string): Promise<void> { if (isMac) await invoke("colis_key", { key }); else sampleKey.has = !!key; }
+export async function colisForget(): Promise<void> { if (isMac) await invoke("colis_forget"); else { allowed.colis = false; sampleKey.has = false; } }
 export async function homeScenes(): Promise<string[]> { return isMac ? invoke("home_scenes") : ["Je pars", "Soirée", "Tout éteindre"]; }
 export async function runScene(name: string): Promise<void> { if (isMac) await invoke("home_run", { name }); }
 export async function news(id: string): Promise<Article[]> { return isMac ? invoke("news", { id }) : [1, 2, 3].map((n) => ({ title: `Exemple de titre d'actualité numéro ${n}, sur une ou deux lignes`, link: "" })); }

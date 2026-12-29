@@ -213,7 +213,7 @@ export function App({ initial, notice }: { initial: Config; notice: string | nul
         remove={(r) => { save({ ...config, routines: config.routines.filter((x) => x.id !== r.id) }); setPanel(null); say(`${r.name} est retirée`); }}
         submit={(r) => { const known = config.routines.some((x) => x.id === r.id); save({ ...config, routines: known ? config.routines.map((x) => (x.id === r.id ? r : x)) : [...config.routines, r] }); setPanel(null); say(known ? `${r.name} est modifiée` : `${r.name} est ajoutée`); }} />}
       {panel?.kind === "text" && <TextPanel initial={panel.text} close={() => setPanel(null)} busy={setThinking} />}
-      {panel?.kind === "widgets" && <WidgetsPanel config={config} place={() => { setPanel(null); closeSearch(); setFocus(null); setZen(false); setMode("hud"); setEditing(true); }} close={() => setPanel(null)} change={(p) => save({ ...config, ...p })} />}
+      {panel?.kind === "widgets" && <WidgetsPanel config={config} reload={(id) => void desk.load(id, { force: true })} place={() => { setPanel(null); closeSearch(); setFocus(null); setZen(false); setMode("hud"); setEditing(true); }} close={() => setPanel(null)} change={(p) => save({ ...config, ...p })} />}
       {panel?.kind === "settings" && <SettingsPanel config={config} widgets={() => setPanel({ kind: "widgets" })} close={() => setPanel(null)} change={(p) => { const next = { ...config, preferences: { ...config.preferences, ...p } }; save(next); void applySystem(next.preferences).then((m) => m && say(m, "#F59E0B")); }} />}
     </main>
   );

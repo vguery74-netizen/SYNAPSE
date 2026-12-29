@@ -2,6 +2,7 @@
 //
 //   synapse-mac agenda [--demander]
 //   synapse-mac mail [--demander] [--ouvrir]
+//   synapse-mac acces [--demander] [--ouvrir]   (l'accès à Mail seulement, pour le widget Colis)
 //   synapse-mac kobo
 //
 // Sans --demander, macOS ne pose jamais de question : le module répond {"state":"ask"} et SYNAPSE propose un bouton.
@@ -70,7 +71,8 @@ func run(_ program: String, _ arguments: [String], seconds: Double) -> Data? {
     return process.terminationStatus == 0 ? data : nil
 }
 
-func mail() -> [String: Any] {
+/// Dit si Mail est ouverte et si SYNAPSE peut la lire.
+func mailAccess() -> [String: Any] {
     if !isMailOpen() {
         guard asks || arguments.contains("--ouvrir") else { return ["state": "closed"] }
         // Ouvre Mail en arrière-plan, puis lui laisse le temps de relever le courrier.
@@ -87,6 +89,12 @@ func mail() -> [String: Any] {
     case OSStatus(errAEEventNotPermitted): return ["state": "denied"]
     default: return ["state": "closed"]
     }
+    return ["state": "ok"]
+}
+
+func mail() -> [String: Any] {
+    let access = mailAccess()
+    guard access["state"] as? String == "ok" else { return access }
     guard let data = run("/usr/bin/osascript", ["-l", "JavaScript", "-e", mailScript], seconds: 25),
           var answer = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return ["state": "error"] }
     answer["state"] = "ok"
@@ -133,6 +141,7 @@ func kobo() -> [String: Any] {
 switch arguments.dropFirst().first {
 case "agenda": finish(await agenda())
 case "mail": finish(mail())
+case "acces": finish(mailAccess())
 case "kobo": finish(kobo())
 default: finish(["state": "error"])
 }

@@ -12,6 +12,6 @@
 		<true/>
 	</dict>
 	<key>NSAppleEventsUsageDescription</key>
-	<string>SYNAPSE affiche le nombre de mails non lus, avec leur expéditeur et leur objet. Le contenu n'est pas lu.</string>
+	<string>SYNAPSE affiche vos mails non lus (expéditeur et objet). Si vous activez le widget Colis, il lit aussi les mails de commande et de livraison. Tout reste sur ce Mac.</string>
 </dict>
 </plist>
