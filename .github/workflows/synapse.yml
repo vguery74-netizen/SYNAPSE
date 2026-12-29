@@ -120,6 +120,20 @@ jobs:
           # SYNAPSE tuée d'un coup : le service doit s'arrêter seul.
           kill -9 $PID; sleep 8
           if pgrep -x synapse-kobo; then echo "Le service tourne encore"; exit 1; fi
+      - name: Mise à jour de PRISM
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          # La vraie version de PRISM, prise dans les Releases : absente, puis ancienne, puis ouverte, puis à jour.
+          APP="$PWD/src-tauri/target/release/bundle/macos/SYNAPSE.app/Contents/MacOS/synapse"
+          P=/Applications/PRISM.app; GARDE="$HOME/Library/Application Support/Synapse/prism-precedente.zip"
+          num() { plutil -extract CFBundleVersion raw "$P/Contents/Info.plist"; }
+          maj() { SYNAPSE_ESSAI_PRISM=1 "$APP" > /tmp/maj.log 2>&1 & PID=$!; for i in $(seq 1 60); do sleep 1; grep -q '^MAJ' /tmp/maj.log && break; done; kill $PID; wait $PID 2>/dev/null || true; grep '^MAJ' /tmp/maj.log; }
+          [ ! -e "$P" ]; maj; N=$(num); echo "PRISM $N installée"; codesign --verify --deep --strict "$P"; [ ! -e "$GARDE" ]
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion 1" "$P/Contents/Info.plist"; codesign -d --entitlements /tmp/d.plist --xml "$P"; codesign --force --sign - --options runtime --entitlements /tmp/d.plist "$P"
+          open "$P"; sleep 6; maj | grep "est ouverte"; [ "$(num)" = 1 ]; pkill -x PRISM; sleep 2
+          maj | grep 'Ok(())'; [ "$(num)" = "$N" ]; [ -s "$GARDE" ]; codesign --verify --deep --strict "$P"
+          open "$P"; sleep 6; pgrep -x PRISM; pkill -x PRISM; sleep 1
+          maj | grep "déjà à jour"
       - name: Module d'IA
         run: |
           IA=src-tauri/target/release/bundle/macos/SYNAPSE.app/Contents/MacOS/synapse-ia

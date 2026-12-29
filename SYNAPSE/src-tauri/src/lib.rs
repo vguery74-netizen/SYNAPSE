@@ -165,6 +165,11 @@ pub fn run() {
                 let app = app.handle().clone();
                 std::thread::spawn(move || { std::thread::sleep(std::time::Duration::from_secs(3)); if let Err(e) = kobo::open(&app) { eprintln!("{e}"); } hide(&app); });
             }
+            // De même, met PRISM à jour comme le bouton des paramètres.
+            if std::env::var_os("SYNAPSE_ESSAI_PRISM").is_some() {
+                let app = app.handle().clone();
+                std::thread::spawn(move || eprintln!("MAJ {:?}", update::update_install(app, "prism".into())));
+            }
             Ok(())
         })
         .run(tauri::generate_context!())

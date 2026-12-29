@@ -4,9 +4,12 @@ use std::{fs, io::{BufRead, BufReader}, path::{Path, PathBuf}, process::{Child, 
 use tauri::{ipc::Channel, AppHandle, Manager, State};
 
 const REPO: &str = "vguery74-netizen/SYNAPSE";
-const TAG: &str = "synapse-";
-const APP: &str = "SYNAPSE.app";
-const ID: &str = "app.synapse.hub";
+/// Une app que SYNAPSE sait mettre à jour : elle-même, et PRISM.
+#[derive(Debug, PartialEq)]
+struct Target { key: &'static str, name: &'static str, tag: &'static str, zip: &'static str, app: &'static str, id: &'static str, keep: &'static str }
+const SYNAPSE: Target = Target { key: "synapse", name: "SYNAPSE", tag: "synapse-", zip: "SYNAPSE.zip", app: "SYNAPSE.app", id: "app.synapse.hub", keep: "version-precedente.zip" };
+const PRISM: Target = Target { key: "prism", name: "PRISM", tag: "prism-", zip: "PRISM.zip", app: "PRISM.app", id: "MyFrBudget.PRISM", keep: "prism-precedente.zip" };
+fn target(key: &str) -> Result<&'static Target, String> { [&PRISM, &SYNAPSE].into_iter().find(|t| t.key == key).ok_or_else(|| "App inconnue.".into()) }
 const LOGIN_PAGE: &str = "https://github.com/login/device";
 
 /// Le numéro de cette version, posé par GitHub à la compilation. Zéro pour une version d'essai.
@@ -20,17 +23,17 @@ impl Login {
 }
 
 #[derive(Debug, PartialEq, serde::Serialize)]
-pub struct Release { build: u64, date: String, #[serde(skip)] asset: u64, #[serde(skip)] sha256: String }
+pub struct Release { app: &'static str, build: u64, date: String, #[serde(skip)] asset: u64, #[serde(skip)] sha256: String }
 
-/// La version la plus récente parmi celles du dépôt : numéro, date, fichier et empreinte.
-fn newest(json: &[u8]) -> Result<Option<Release>, String> {
+/// La version la plus récente d'une app parmi celles du dépôt : numéro, date, fichier et empreinte.
+fn newest(json: &[u8], t: &Target) -> Result<Option<Release>, String> {
     let list: Vec<serde_json::Value> = serde_json::from_slice(json).map_err(|_| "Réponse de GitHub illisible.".to_string())?;
     Ok(list.iter().filter_map(|r| {
         if r["draft"] == true || r["prerelease"] == true { return None; }
-        let build = r["tag_name"].as_str()?.strip_prefix(TAG)?.parse().ok()?;
-        let asset = r["assets"].as_array()?.iter().find(|a| a["name"] == "SYNAPSE.zip")?;
+        let build = r["tag_name"].as_str()?.strip_prefix(t.tag)?.parse().ok()?;
+        let asset = r["assets"].as_array()?.iter().find(|a| a["name"] == t.zip)?;
         let sha256 = asset["digest"].as_str()?.strip_prefix("sha256:")?.to_string();
-        Some(Release { build, date: r["published_at"].as_str()?.chars().take(10).collect(), asset: asset["id"].as_u64()?, sha256 })
+        Some(Release { app: t.key, build, date: r["published_at"].as_str()?.chars().take(10).collect(), asset: asset["id"].as_u64()?, sha256 })
     }).max_by_key(|r| r.build))
 }
 
@@ -52,13 +55,40 @@ fn reason(error: &str) -> String {
     else { "GitHub ne répond pas. Vérifiez la connexion à Internet." }.into()
 }
 
-fn latest() -> Result<Option<Release>, String> {
-    let out = gh()?.args(["api", &format!("repos/{REPO}/releases?per_page=30")]).output().map_err(|_| "L'outil de GitHub n'a pas démarré.".to_string())?;
-    if out.status.success() { newest(&out.stdout) } else { Err(reason(&String::from_utf8_lossy(&out.stderr))) }
+/// La liste des versions du dépôt, telle que GitHub la rend.
+fn releases() -> Result<Vec<u8>, String> {
+    let out = gh()?.args(["api", &format!("repos/{REPO}/releases?per_page=100")]).output().map_err(|_| "L'outil de GitHub n'a pas démarré.".to_string())?;
+    if out.status.success() { Ok(out.stdout) } else { Err(reason(&String::from_utf8_lossy(&out.stderr))) }
 }
 
 fn folder(app: &AppHandle) -> Result<PathBuf, String> { Ok(app.path().data_dir().map_err(|e| e.to_string())?.join("Synapse")) }
-fn previous(app: &AppHandle) -> Result<PathBuf, String> { Ok(folder(app)?.join("version-precedente.zip")) }
+fn previous(app: &AppHandle, t: &Target) -> Result<PathBuf, String> { Ok(folder(app)?.join(t.keep)) }
+
+fn plist(bundle: &Path, key: &str) -> Option<String> {
+    run("/usr/bin/plutil", &["-extract".as_ref(), key.as_ref(), "raw".as_ref(), bundle.join("Contents/Info.plist").as_ref()], "").ok()
+}
+
+/// PRISM dans un dossier Applications : son emplacement et son numéro. Rien si elle n'y est pas.
+/// Une autre app du même nom n'est jamais touchée.
+fn find_prism(folders: &[PathBuf]) -> Result<Option<(PathBuf, u64)>, String> {
+    let Some(bundle) = folders.iter().map(|f| f.join(PRISM.app)).find(|b| b.exists()) else { return Ok(None) };
+    if plist(&bundle, "CFBundleIdentifier").as_deref() != Some(PRISM.id) { return Err("Une autre app s'appelle PRISM dans le dossier Applications. SYNAPSE n'y touche pas.".into()); }
+    let build = plist(&bundle, "CFBundleVersion").and_then(|b| b.parse().ok()).unwrap_or(0);
+    Ok(Some((bundle, build)))
+}
+fn applications(app: &AppHandle) -> Vec<PathBuf> { std::iter::once(PathBuf::from("/Applications")).chain(app.path().home_dir().ok().map(|h| h.join("Applications"))).collect() }
+
+/// L'app à remplacer et son numéro actuel. PRISM absente s'installe dans Applications.
+fn place(app: &AppHandle, t: &Target) -> Result<(PathBuf, u64), String> {
+    if *t == SYNAPSE { return Ok((installed(&std::env::current_exe().map_err(|e| e.to_string())?)?, build())); }
+    Ok(find_prism(&applications(app))?.unwrap_or((PathBuf::from("/Applications").join(PRISM.app), 0)))
+}
+
+/// PRISM ouverte n'est jamais fermée d'office : une saisie en cours serait perdue.
+fn must_be_closed(t: &Target) -> Result<(), String> {
+    let open = *t == PRISM && Command::new("/usr/bin/pgrep").args(["-x", "PRISM"]).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success());
+    if open { Err("PRISM est ouverte. Quittez-la, puis recommencez.".into()) } else { Ok(()) }
+}
 
 /// L'app installée, ou la raison pour laquelle elle ne peut pas se remplacer.
 fn installed(exe: &Path) -> Result<PathBuf, String> {
@@ -75,18 +105,24 @@ fn run(program: &str, args: &[&std::ffi::OsStr], problem: &str) -> Result<String
 }
 
 /// Remplace l'app par celle de l'archive. L'app en place est gardée dans `keep` ; au moindre problème, elle reste ou revient.
-fn replace(bundle: &Path, zip: &Path, keep: &Path, work: &Path) -> Result<(), String> {
+/// Les données de PRISM sont ailleurs, dans son dossier privé : rien ici ne les lit ni ne les touche.
+fn replace(t: &Target, bundle: &Path, zip: &Path, keep: &Path, work: &Path) -> Result<(), String> {
     let space = "Pas assez de place sur le disque pour la mise à jour.";
     let _ = fs::remove_dir_all(work);
     fs::create_dir_all(work).map_err(|e| e.to_string())?;
     let (new, old, saved) = (work.join("nouvelle"), work.join("ancienne.app"), work.join("ancienne.zip"));
     run("/usr/bin/ditto", &["-x".as_ref(), "-k".as_ref(), zip.as_ref(), new.as_ref()], "L'archive est abîmée. Rien n'a changé.")?;
-    let new = new.join(APP);
+    let new = new.join(t.app);
     run("/usr/bin/codesign", &["--verify".as_ref(), "--deep".as_ref(), "--strict".as_ref(), new.as_ref()], "L'app reçue est abîmée. Rien n'a changé.")?;
-    let id = run("/usr/bin/plutil", &["-extract".as_ref(), "CFBundleIdentifier".as_ref(), "raw".as_ref(), new.join("Contents/Info.plist").as_ref()], "L'app reçue est abîmée. Rien n'a changé.")?;
-    if id != ID { return Err("Le fichier reçu n'est pas SYNAPSE. Rien n'a changé.".into()); }
-    run("/usr/bin/ditto", &["-c".as_ref(), "-k".as_ref(), "--keepParent".as_ref(), bundle.as_ref(), saved.as_ref()], space)?;
+    if plist(&new, "CFBundleIdentifier").as_deref() != Some(t.id) { return Err(format!("Le fichier reçu n'est pas {}. Rien n'a changé.", t.name)); }
     let refused = "macOS refuse le remplacement. Autorisez SYNAPSE dans Réglages Système, Confidentialité et sécurité, Gestion des apps. Rien n'a changé.";
+    must_be_closed(t)?;
+    if !bundle.exists() {
+        let done = fs::rename(&new, bundle).map_err(|_| refused.to_string());
+        let _ = fs::remove_dir_all(work);
+        return done;
+    }
+    run("/usr/bin/ditto", &["-c".as_ref(), "-k".as_ref(), "--keepParent".as_ref(), bundle.as_ref(), saved.as_ref()], space)?;
     fs::rename(bundle, &old).map_err(|_| refused.to_string())?;
     if fs::rename(&new, bundle).is_err() {
         return Err(if fs::rename(&old, bundle).is_ok() { refused.into() } else { format!("Le remplacement a échoué. L'ancienne app est ici : {}", old.display()) });
@@ -105,19 +141,34 @@ fn relaunch(app: &AppHandle, bundle: &Path) -> Result<(), String> {
 }
 
 #[derive(serde::Serialize)]
-pub struct Status { build: u64, connected: bool, previous: bool }
+pub struct Installed { app: &'static str, name: &'static str, build: Option<u64>, previous: bool }
+#[derive(serde::Serialize)]
+pub struct Status { connected: bool, apps: Vec<Installed> }
 
 #[tauri::command(async)]
-pub fn update_status(app: AppHandle) -> Result<Status, String> { Ok(Status { build: build(), connected: connected(), previous: previous(&app)?.exists() }) }
+pub fn update_status(app: AppHandle) -> Result<Status, String> {
+    let prism = find_prism(&applications(&app)).ok().flatten().map(|p| p.1);
+    let one = |t: &Target, build| Ok::<_, String>(Installed { app: t.key, name: t.name, build, previous: previous(&app, t)?.exists() });
+    Ok(Status { connected: connected(), apps: vec![one(&SYNAPSE, Some(build()))?, one(&PRISM, prism)?] })
+}
 
-/// La version plus récente que celle-ci, s'il y en a une.
+/// Les versions plus récentes que celles de ce Mac. PRISM vient en premier : installer SYNAPSE la relance.
 #[tauri::command(async)]
-pub fn update_check() -> Result<Option<Release>, String> { Ok(latest()?.filter(|r| r.build > build())) }
+pub fn update_check(app: AppHandle) -> Result<Vec<Release>, String> {
+    let list = releases()?;
+    let mut found = vec![];
+    // Une app étrangère nommée PRISM n'empêche pas SYNAPSE de se mettre à jour.
+    if let (Some(r), Ok((_, now))) = (newest(&list, &PRISM)?, place(&app, &PRISM)) { if r.build > now { found.push(r); } }
+    if let Some(r) = newest(&list, &SYNAPSE)? { if r.build > build() { found.push(r); } }
+    Ok(found)
+}
 
 #[tauri::command(async)]
-pub fn update_install(app: AppHandle) -> Result<(), String> {
-    let bundle = installed(&std::env::current_exe().map_err(|e| e.to_string())?)?;
-    let release = latest()?.filter(|r| r.build > build()).ok_or("SYNAPSE est déjà à jour.")?;
+pub fn update_install(app: AppHandle, target: String) -> Result<(), String> {
+    let t = self::target(&target)?;
+    let (bundle, now) = place(&app, t)?;
+    must_be_closed(t)?;
+    let release = newest(&releases()?, t)?.filter(|r| r.build > now).ok_or_else(|| format!("{} est déjà à jour.", t.name))?;
     let zip = folder(&app)?.join("telechargement.zip");
     let done = (|| {
         let file = fs::File::create(&zip).map_err(|e| e.to_string())?;
@@ -126,19 +177,21 @@ pub fn update_install(app: AppHandle) -> Result<(), String> {
         if !out.status.success() { return Err(reason(&String::from_utf8_lossy(&out.stderr))); }
         let sum = run("/usr/bin/shasum", &["-a".as_ref(), "256".as_ref(), zip.as_ref()], "Le contrôle du fichier a échoué.")?;
         if sum.split_whitespace().next() != Some(release.sha256.as_str()) { return Err("Le téléchargement est incomplet. Rien n'a changé.".into()); }
-        replace(&bundle, &zip, &previous(&app)?, &folder(&app)?.join("mise-a-jour"))
+        replace(t, &bundle, &zip, &previous(&app, t)?, &folder(&app)?.join("mise-a-jour"))
     })();
     let _ = fs::remove_file(&zip);
     done?;
-    relaunch(&app, &bundle)
+    if *t == SYNAPSE { relaunch(&app, &bundle) } else { Ok(()) }
 }
 
 #[tauri::command(async)]
-pub fn update_restore(app: AppHandle) -> Result<(), String> {
-    let (bundle, keep) = (installed(&std::env::current_exe().map_err(|e| e.to_string())?)?, previous(&app)?);
+pub fn update_restore(app: AppHandle, target: String) -> Result<(), String> {
+    let t = self::target(&target)?;
+    let (bundle, keep) = (place(&app, t)?.0, previous(&app, t)?);
     if !keep.exists() { return Err("Aucune version précédente n'est gardée.".into()); }
-    replace(&bundle, &keep, &keep, &folder(&app)?.join("mise-a-jour"))?;
-    relaunch(&app, &bundle)
+    must_be_closed(t)?;
+    replace(t, &bundle, &keep, &keep, &folder(&app)?.join("mise-a-jour"))?;
+    if *t == SYNAPSE { relaunch(&app, &bundle) } else { Ok(()) }
 }
 
 /// Le code à usage unique affiché par l'outil de GitHub : « XXXX-XXXX ».
@@ -184,9 +237,12 @@ mod tests {
     fn newest_release() {
         let one = |tag: &str, more: &str| format!(r#"{{"tag_name":"{tag}","published_at":"2026-12-28T09:00:00Z"{more},"assets":[{{"id":7,"name":"SYNAPSE.zip","digest":"sha256:ab"}}]}}"#);
         let list = format!("[{},{},{},{},{}]", one("synapse-9", ""), one("synapse-12", ""), one("synapse-40", r#","draft":true"#), one("prism-99", ""), r#"{"tag_name":"synapse-50","assets":[]}"#);
-        assert_eq!(newest(list.as_bytes()).unwrap().unwrap(), Release { build: 12, date: "2026-12-28".into(), asset: 7, sha256: "ab".into() });
-        assert_eq!(newest(b"[]").unwrap(), None);
-        assert!(newest(b"{}").is_err());
+        assert_eq!(newest(list.as_bytes(), &SYNAPSE).unwrap().unwrap(), Release { app: "synapse", build: 12, date: "2026-12-28".into(), asset: 7, sha256: "ab".into() });
+        assert_eq!(newest(list.as_bytes(), &PRISM).unwrap(), None, "le fichier d'une app ne sert pas à l'autre");
+        let both = format!("[{},{}]", one("synapse-114", ""), one("prism-4", "").replace("SYNAPSE.zip", "PRISM.zip"));
+        assert_eq!(newest(both.as_bytes(), &PRISM).unwrap().unwrap().build, 4); assert_eq!(newest(both.as_bytes(), &SYNAPSE).unwrap().unwrap().build, 114);
+        assert_eq!(newest(b"[]", &PRISM).unwrap(), None);
+        assert!(newest(b"{}", &SYNAPSE).is_err()); assert!(target("autre").is_err());
     }
 
     #[test]
@@ -202,26 +258,34 @@ mod tests {
     #[cfg(target_os = "macos")]
     #[test]
     fn replaces_and_comes_back() {
-        let root = std::env::temp_dir().join(format!("synapse-maj-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&root);
-        let sh = |script: &str| assert!(Command::new("/bin/sh").args(["-ec", script]).current_dir(&root).status().unwrap().success());
-        let make = |place: &str, id: &str, text: &str| sh(&format!(
-            "mkdir -p {place}/SYNAPSE.app/Contents/MacOS; cp /bin/echo {place}/SYNAPSE.app/Contents/MacOS/synapse; mkdir -p {place}/SYNAPSE.app/Contents/Resources; echo {text} > {place}/SYNAPSE.app/Contents/Resources/v; \
-             plutil -create xml1 {place}/SYNAPSE.app/Contents/Info.plist; plutil -insert CFBundleIdentifier -string {id} {place}/SYNAPSE.app/Contents/Info.plist; plutil -insert CFBundleExecutable -string synapse {place}/SYNAPSE.app/Contents/Info.plist; \
-             codesign --force --sign - {place}/SYNAPSE.app; ditto -c -k --keepParent {place}/SYNAPSE.app {place}.zip"));
-        fs::create_dir_all(&root).unwrap();
-        make("en-place", ID, "1"); make("neuve", ID, "2"); make("autre", "app.autre", "3");
-        let (bundle, keep, work) = (root.join("en-place").join(APP), root.join("garde.zip"), root.join("travail"));
-        let version = || fs::read_to_string(bundle.join("Contents/Resources/v")).unwrap().trim().to_string();
-        replace(&bundle, &root.join("neuve.zip"), &keep, &work).unwrap();
-        assert_eq!(version(), "2");
-        assert!(keep.exists() && !work.exists());
-        replace(&bundle, &keep, &keep, &work).unwrap();
-        assert_eq!(version(), "1");
-        assert!(replace(&bundle, &root.join("autre.zip"), &keep, &work).unwrap_err().contains("pas SYNAPSE"));
-        fs::write(root.join("abime.zip"), "x").unwrap();
-        assert!(replace(&bundle, &root.join("abime.zip"), &keep, &work).is_err());
-        assert_eq!(version(), "1");
-        let _ = fs::remove_dir_all(&root);
+        for t in [&SYNAPSE, &PRISM] {
+            let root = std::env::temp_dir().join(format!("synapse-maj-{}-{}", t.key, std::process::id()));
+            let _ = fs::remove_dir_all(&root);
+            let sh = |script: &str| assert!(Command::new("/bin/sh").args(["-ec", script]).current_dir(&root).status().unwrap().success());
+            let app = t.app;
+            let make = |place: &str, id: &str, text: &str| sh(&format!(
+                "mkdir -p {place}/{app}/Contents/MacOS; cp /bin/echo {place}/{app}/Contents/MacOS/essai; mkdir -p {place}/{app}/Contents/Resources; echo {text} > {place}/{app}/Contents/Resources/v; \
+                 plutil -create xml1 {place}/{app}/Contents/Info.plist; plutil -insert CFBundleIdentifier -string {id} {place}/{app}/Contents/Info.plist; plutil -insert CFBundleExecutable -string essai {place}/{app}/Contents/Info.plist; plutil -insert CFBundleVersion -string {text} {place}/{app}/Contents/Info.plist; \
+                 codesign --force --sign - {place}/{app}; ditto -c -k --keepParent {place}/{app} {place}.zip"));
+            fs::create_dir_all(&root).unwrap();
+            make("en-place", t.id, "1"); make("neuve", t.id, "2"); make("autre", "app.autre", "3");
+            let (bundle, keep, work) = (root.join("en-place").join(app), root.join("garde.zip"), root.join("travail"));
+            let version = || fs::read_to_string(bundle.join("Contents/Resources/v")).unwrap().trim().to_string();
+            replace(t, &bundle, &root.join("neuve.zip"), &keep, &work).unwrap();
+            assert_eq!(version(), "2");
+            assert!(keep.exists() && !work.exists());
+            if *t == PRISM { assert_eq!(find_prism(&[root.join("vide"), root.join("en-place")]).unwrap(), Some((bundle.clone(), 2))); assert_eq!(find_prism(&[root.join("vide")]).unwrap(), None); assert!(find_prism(&[root.join("autre")]).is_err()); }
+            replace(t, &bundle, &keep, &keep, &work).unwrap();
+            assert_eq!(version(), "1");
+            assert!(replace(t, &bundle, &root.join("autre.zip"), &keep, &work).unwrap_err().contains(&format!("pas {}", t.name)));
+            fs::write(root.join("abime.zip"), "x").unwrap();
+            assert!(replace(t, &bundle, &root.join("abime.zip"), &keep, &work).is_err());
+            assert_eq!(version(), "1");
+            // Première installation : rien à garder, l'app arrive à sa place.
+            let fresh = root.join("vide").join(app); fs::create_dir_all(root.join("vide")).unwrap();
+            replace(t, &fresh, &root.join("neuve.zip"), &root.join("rien.zip"), &work).unwrap();
+            assert!(fresh.exists() && !root.join("rien.zip").exists() && !work.exists());
+            let _ = fs::remove_dir_all(&root);
+        }
     }
 }

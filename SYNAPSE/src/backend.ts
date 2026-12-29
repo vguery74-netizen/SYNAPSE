@@ -55,13 +55,15 @@ export async function budgetGlance(): Promise<Glance> {
   return isMac ? invoke<Glance>("budget_glance") : { lead: "Il restera la veille du salaire, le 28 janv. 2027", amount: "842,50 €", isNegative: false, perDay: "26,33 € par jour pendant 32 jours", next: "Assurance fictive, 4 janv. 2027, 38,90 €", alerts: ["Enveloppe dépassée : Restaurants"] };
 }
 
-export interface UpdateStatus { build: number; connected: boolean; previous: boolean }
-export interface Release { build: number; date: string }
-const sample = { connected: false }, pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
-export async function updateStatus(): Promise<UpdateStatus> { return isMac ? invoke("update_status") : { build: 12, connected: sample.connected, previous: false }; }
-export async function checkUpdate(): Promise<Release | null> { if (isMac) return invoke("update_check"); await pause(600); return { build: 13, date: "2026-12-28" }; }
-export async function installUpdate(): Promise<void> { if (isMac) await invoke("update_install"); else await pause(900); }
-export async function restoreVersion(): Promise<void> { if (isMac) await invoke("update_restore"); }
+export type AppId = "synapse" | "prism";
+/** `build` est vide quand l'app n'est pas dans le dossier Applications. */
+export interface UpdateStatus { connected: boolean; apps: { app: AppId; name: string; build: number | null; previous: boolean }[] }
+export interface Release { app: AppId; build: number; date: string }
+const sample = { connected: false, prism: 3 }, pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+export async function updateStatus(): Promise<UpdateStatus> { return isMac ? invoke("update_status") : { connected: sample.connected, apps: [{ app: "synapse", name: "SYNAPSE", build: 12, previous: false }, { app: "prism", name: "PRISM", build: sample.prism, previous: sample.prism > 3 }] }; }
+export async function checkUpdate(): Promise<Release[]> { if (isMac) return invoke("update_check"); await pause(600); return [...(sample.prism < 4 ? [{ app: "prism" as const, build: 4, date: "2026-12-29" }] : []), { app: "synapse", build: 13, date: "2026-12-28" }]; }
+export async function installUpdate(target: AppId): Promise<void> { if (isMac) await invoke("update_install", { target }); else { await pause(900); if (target === "prism") sample.prism = 4; } }
+export async function restoreVersion(target: AppId): Promise<void> { if (isMac) await invoke("update_restore", { target }); else if (target === "prism") sample.prism = 3; }
 /** Ouvre GitHub dans le navigateur. `on` reçoit le code à y coller ; se termine une fois connecté. */
 export async function loginGitHub(on: (code: string) => void): Promise<void> {
   if (!isMac) { await pause(400); on("ABCD-1234"); await pause(3500); sample.connected = true; return; }

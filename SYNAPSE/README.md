@@ -55,10 +55,10 @@ Réglages : `~/Library/Application Support/Synapse/config.json`, lisible par vou
 
 ## Mises à jour
 
-- Paramètres, « Mises à jour » : se connecter à GitHub une fois, puis « Rechercher » et « Installer et relancer ». Rien ne s'installe sans un clic.
+- Paramètres, « Mises à jour » : se connecter à GitHub une fois, puis « Rechercher » et « Installer ». Le même bouton met à jour PRISM puis SYNAPSE. Rien ne s'installe sans un clic. PRISM doit être fermée : SYNAPSE ne la ferme jamais elle-même.
 - L'outil officiel de GitHub (licence MIT) est livré dans l'app par `src-tauri/github/telecharger.sh`, qui vérifie la signature de GitHub. Il garde lui-même la clé de connexion ; SYNAPSE ne la lit pas.
 - Chaque fusion dans `main` qui touche SYNAPSE crée une version « synapse-N » dans les Releases du dépôt.
-- Contrôles avant remplacement : empreinte du fichier, intégrité et identifiant de l'app. L'ancienne version est gardée dans `~/Library/Application Support/Synapse/version-precedente.zip`.
+- Contrôles avant remplacement : empreinte du fichier, intégrité et identifiant de l'app. L'ancienne version est gardée dans `~/Library/Application Support/Synapse/` (`version-precedente.zip`, `prism-precedente.zip`). Les données de PRISM ne sont ni lues ni touchées par la mise à jour.
 
 ## Widgets et routines
 
