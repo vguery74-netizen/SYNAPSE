@@ -259,6 +259,37 @@ struct StockSuiteTests {
         data.deletePlan("p"); #expect(data.tradePlans.isEmpty)
     }
 
+    // MARK: Comptes de l'app Bourse
+
+    @Test func ownAccountsSurviveARefreshFromPrism() throws {
+        let prism = try database(holdings)
+        var data = prism.stocksOnly
+        let life = try data.saveStockAccount(name: "Vie", kind: "Assurance-vie", start: 1000, value: 1200), coins = try data.saveStockAccount(name: "Pièces", kind: "Crypto", start: 0, value: nil)
+        data.saveHolding(id: "k", accountID: coins, ticker: "BTC-EUR", name: "Bitcoin"); data.saveTrade(trade("kt", "buy", "2026-02-02", 1, 100, ticker: "BTC-EUR", account: coins))
+        try data.saveDeposit(accountID: coins, date: "2026-02-01", amount: 100); try data.saveDeposit(accountID: "a", date: "2026-03-01", amount: 200); try data.saveDeposit(accountID: "a", date: "2026-04-01", amount: 300)
+        try data.saveAlert(PriceAlert(id: "x", ticker: "EPA:AI", name: "Air", kind: .above, level: 160, since: "2026-06-01"))
+        #expect(throws: (any Error).self) { try data.saveDeposit(accountID: "a", date: "2026-03-01", amount: 0) }
+        #expect(throws: (any Error).self) { try data.saveStockAccount(name: " ", kind: "PEA", start: 0, value: nil) }
+        // PRISM apporte à son tour l'un des deux versements : il n'est compté qu'une fois.
+        var newer = prism; newer.flows.append(try flow("p", "2026-03-03", "a", 200))
+        var refreshed = data; refreshed.refreshDeposits(from: newer)
+        #expect(refreshed.accounts.count == 3); #expect(refreshed.flows.filter { $0.accountID == "a" }.reduce(0) { $0 + $1.amount } == 500); #expect(refreshed.flows.count == 3)
+        var replaced = data; replaced.replaceStocks(with: newer)
+        #expect(replaced.accounts.count == 3); #expect(replaced.holdings.count == 2); #expect(replaced.trades.count == 2); #expect(replaced.priceAlerts.count == 1); #expect(replaced.flows.count == 2)
+        let ledger = Ledger(database: refreshed, today: "2026-12-01"), all = StockAnalysis(ledger: ledger, database: refreshed, accountID: nil)
+        #expect(all.portfolios.count == 2); #expect(all.globals.map { $0.value } == [1200]); #expect(near(all.report.last?.value, all.value, 0.01) || all.issues.contains { $0.kind == .noQuote })
+        #expect(StockAnalysis(ledger: ledger, database: refreshed, accountID: coins).portfolios.count == 1)
+        refreshed.deleteStockAccount(coins); refreshed.deleteStockAccount(life); refreshed.deleteStockAccount("a")
+        #expect(refreshed.accounts.map { $0.id } == ["a"]); #expect(refreshed.holdings.count == 1)
+    }
+
+    @Test func findsAndNormalizesCodes() {
+        #expect(SymbolSearch.normalized(" ai ") == "EPA:AI"); #expect(SymbolSearch.normalized("ai.pa") == "AI.PA"); #expect(SymbolSearch.normalized("CURRENCY:BTCEUR") == "CURRENCY:BTCEUR"); #expect(SymbolSearch.normalized("btc-eur") == "BTC-EUR")
+        let found = SymbolSearch.parse(Data("{\"quotes\":[{\"symbol\":\"AI.PA\",\"longname\":\"Air\",\"exchDisp\":\"Paris\"},{\"x\":1},{\"symbol\":\"AI.PA\"}]}".utf8))
+        #expect(found == [SymbolMatch(symbol: "AI.PA", name: "Air", exchange: "Paris")]); #expect(SymbolSearch.parse(Data()).isEmpty)
+        #expect(SymbolSearch.address("FR 1&x=2")?.absoluteString.contains("q=FR%201%26x%3D2&quotesCount") == true)
+    }
+
     // MARK: Source des cours
 
     @Test func eventsAndCurrencies() {

@@ -15,30 +15,43 @@ struct HoldingSelection: Identifiable {
     var id: String
 }
 
+/// Un relevé des cours conduit par l'appelant, à la place de celui de cet écran.
+struct QuoteRefresher {
+    var isRunning: Bool
+    var report: String?
+    var run: () async -> Void
+}
+
 struct PortfolioView: View {
     var store: DataStore
     var ledger: Ledger
+    /// Un seul onglet, sans sélecteur : 0 le portefeuille, 1 les marchés.
+    var fixedTab: Int? = nil
+    var refresher: QuoteRefresher? = nil
     @State private var selection: HoldingSelection?
     @State private var isAddingLine = false
     @State private var isWatching = false
     @State private var isScreening = false
     @State private var cashAccount: PortfolioAccount?
-    @State private var isRefreshing = false
+    @State private var isWorking = false
     /// 0 : le portefeuille ; 1 : marchés et signaux.
     @State private var tab = 0
-    @State private var refreshReport: String?
+    @State private var ownReport: String?
+    private var isRefreshing: Bool { refresher?.isRunning ?? isWorking }
+    private var refreshReport: String? { refresher == nil ? ownReport : refresher?.report }
     @AppStorage("prism.quotesRefreshedOn") private var refreshedOn = ""
     @AppStorage("prism.quotesAutomatic") private var isAutomatic = true
 
     /// Télécharge les cours de tous les titres suivis, puis les enregistre en une fois.
     private func refresh() async {
+        if let refresher { await refresher.run(); return }
         guard !isRefreshing else { return }
         // Les titres détenus, et ceux que l'on suit sans les détenir.
         let watchedCodes: [String] = (store.database?.watchlist ?? []).map { $0.ticker }
         let held = Array(Set(ledger.portfolios.flatMap { $0.lines.map { $0.holding.ticker } } + watchedCodes)).sorted()
         // Les indices des places boursières sont relevés avec les titres.
         let tickers: [String] = held + MarketIndex.all.map { $0.ticker }
-        isRefreshing = true
+        isWorking = true
         var fetched: [String: [QuotePoint]] = [:]
         var sessions: [String: [DayBar]] = [:]
         var problems: [String] = []
@@ -76,22 +89,24 @@ struct PortfolioView: View {
         }
         var report = "\(fetched.count) titre\(fetched.count > 1 ? "s" : "") et indice\(fetched.count > 1 ? "s" : "") à jour sur \(tickers.count), \(written) cours enregistré\(written > 1 ? "s" : "")."
         if !problems.isEmpty { report += " Non mis à jour : " + problems.joined(separator: " ; ") + "." }
-        refreshReport = report
-        isRefreshing = false
+        ownReport = report
+        isWorking = false
     }
 
     var body: some View {
         let portfolios = ledger.portfolios
 
         ScreenScroll {
-            Picker("Vue", selection: $tab) {
-                Text("Portefeuille").tag(0)
-                Text("Marchés et signaux").tag(1)
+            if fixedTab == nil {
+                Picker("Vue", selection: $tab) {
+                    Text("Portefeuille").tag(0)
+                    Text("Marchés et signaux").tag(1)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .frame(maxWidth: 360)
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .frame(maxWidth: 360)
-            if tab == 1 {
+            if (fixedTab ?? tab) == 1 {
                 quotesBar
                 MarketPane(ledger: ledger, series: store.database?.quoteSeries ?? [:], bars: store.database?.downloadedBars ?? [:],
                            onOpen: { id in
@@ -106,7 +121,7 @@ struct PortfolioView: View {
                 portfolioPane(portfolios)
             }
         }
-        .navigationTitle("Portefeuille")
+        .navigationTitle(fixedTab == 1 ? "Marchés et signaux" : "Portefeuille")
         .toolbar {
             ToolbarItem {
                 Button {
@@ -127,7 +142,7 @@ struct PortfolioView: View {
             }
         }
         .task {
-            if isAutomatic, refreshedOn != Formats.todayISO() { await refresh() }
+            if refresher == nil, isAutomatic, refreshedOn != Formats.todayISO() { await refresh() }
         }
         .sheet(item: $selection) { selection in
             HoldingDetailView(store: store, holdingID: selection.id)
@@ -781,13 +796,12 @@ struct HoldingEditor: View {
 
     private func save() {
         let title = name.trimmingCharacters(in: .whitespaces)
-        var code = ticker.trimmingCharacters(in: .whitespaces).uppercased()
+        // Comme dans Balance : sans place de cotation, c'est Paris.
+        let code = SymbolSearch.normalized(ticker)
         guard !title.isEmpty, !code.isEmpty else {
             problem = "Indiquez le nom et le code du titre."
             return
         }
-        // Comme dans Balance : sans place de cotation, c'est Paris.
-        if !code.contains(":") { code = "EPA:" + code }
         if store.database?.holdings.contains(where: { $0.accountID == accountID && $0.ticker == code }) == true {
             problem = "Ce titre est déjà suivi sur ce compte."
             return

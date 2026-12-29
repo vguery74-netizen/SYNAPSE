@@ -100,7 +100,11 @@ final class DataStore {
         try folderURL().appendingPathComponent("donnees.json")
     }
 
+    /// Augmente à chaque changement des données : de quoi recalculer une lecture coûteuse une seule fois.
+    private(set) var revision = 0
+
     private func install(_ complete: Database?) {
+        revision += 1
         full = complete
         // Le profil entré suit ses propres modifications ; supprimé, il n'y a plus de profil entré.
         if let current = session { session = complete?.profiles.first { $0.id == current.id } }

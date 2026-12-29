@@ -29,12 +29,25 @@ struct BourseView: View {
     @Environment(\.undoManager) private var undoManager
     @Environment(\.scenePhase) private var phase
     @AppStorage(Appearance.hideKey) private var hidesAmounts = false
+    @AppStorage(QuoteFeed.dayKey) private var refreshedOn = ""
+    @AppStorage(QuoteFeed.automaticKey) private var isAutomatic = true
+    @State private var section: BourseSection? = .summary
+    /// Le compte regardé ; vide pour tous.
+    @State private var accountID = ""
+    @State private var feed = QuoteFeed()
+    @State private var analysis: StockAnalysis?
     @State private var isPicking = false
+    @State private var isCreating = false
     @State private var incoming: Incoming?
 
     struct Incoming: Identifiable {
         var id = UUID()
         var file: StockTransfer
+    }
+
+    private struct Key: Hashable {
+        var revision: Int
+        var account: String
     }
 
     private func open(_ url: URL) {
@@ -48,35 +61,116 @@ struct BourseView: View {
         }
     }
 
-    var body: some View {
-        let _ = (Formats.hidesAmounts = hidesAmounts)
-        NavigationStack {
-            if let ledger = store.ledger {
-                PortfolioView(store: store, ledger: ledger)
-                    .toolbar {
-                        ToolbarItem {
-                            Button { hidesAmounts.toggle() } label: {
-                                Label(hidesAmounts ? "Afficher les montants" : "Masquer les montants", systemImage: hidesAmounts ? "eye.slash" : "eye")
-                            }
-                            .help(hidesAmounts ? "Afficher les montants" : "Masquer les montants")
-                        }
-                        ToolbarItem {
-                            Button { isPicking = true } label: { Label("Reprendre un fichier de PRISM…", systemImage: "square.and.arrow.down") }
-                                .help("Mettre à jour les versements depuis PRISM")
-                        }
+    private func refreshQuotes() { Task { await feed.run(store: store) } }
+
+    private func recompute() {
+        guard let ledger = store.ledger, let database = store.database else { analysis = nil; return }
+        let chosen: String? = ledger.portfolios.contains { $0.id == accountID } ? accountID : nil
+        analysis = StockAnalysis(ledger: ledger, database: database, accountID: chosen)
+    }
+
+    private var refresher: QuoteRefresher {
+        QuoteRefresher(isRunning: feed.isRunning, report: feed.report, run: { await feed.run(store: store) })
+    }
+
+    private func label(_ item: BourseSection) -> some View {
+        let fired: Int = item == .alerts ? (store.database?.priceAlerts ?? []).filter { $0.fired != nil }.count : 0
+        return Label(item.title, systemImage: item.symbol).badge(fired).tag(item)
+    }
+
+    private var sidebar: some View {
+        List(selection: $section) {
+            Section("Patrimoine") { ForEach(BourseSection.wealth) { label($0) } }
+            Section("Décider") { ForEach(BourseSection.trading) { label($0) } }
+            Section("Données") { ForEach(BourseSection.data) { label($0) } }
+        }
+        .navigationSplitViewColumnWidth(min: 200, ideal: 220, max: 280)
+    }
+
+    @ViewBuilder
+    private func screen(_ ledger: Ledger, _ analysis: StockAnalysis) -> some View {
+        switch section ?? .summary {
+        case .summary: SummaryScreen(store: store, analysis: analysis, refreshedOn: refreshedOn, onOpen: { section = $0 })
+        case .portfolio: PortfolioView(store: store, ledger: ledger, fixedTab: 0, refresher: refresher).id("portfolio")
+        case .performance: PerformanceScreen(store: store, analysis: analysis)
+        case .allocation: AllocationScreen(store: store, analysis: analysis)
+        case .dividends: DividendsScreen(store: store, analysis: analysis)
+        case .gains: GainsScreen(store: store, analysis: analysis)
+        case .markets: PortfolioView(store: store, ledger: ledger, fixedTab: 1, refresher: refresher).id("markets")
+        case .alerts: AlertsScreen(store: store)
+        case .plans: PlansScreen(store: store, analysis: analysis)
+        case .reinforce: ReinforceScreen(store: store, analysis: analysis)
+        case .importer: ImportScreen(store: store, ledger: ledger, onImported: refreshQuotes)
+        case .accounts: AccountsScreen(store: store, ledger: ledger, analysis: analysis)
+        }
+    }
+
+    private var accountPicker: some View {
+        Picker("Compte", selection: $accountID) {
+            Text("Tous les comptes").tag("")
+            ForEach(store.ledger?.portfolios ?? []) { Text($0.account.name).tag($0.id) }
+        }
+        .help("Ne regarder qu'un compte")
+    }
+
+    private var isScoped: Bool { (section ?? .summary).isScoped && (store.ledger?.portfolios.count ?? 0) > 1 }
+
+    private func workspace(_ ledger: Ledger) -> some View {
+        NavigationSplitView {
+            sidebar
+        } detail: {
+            Group {
+                if let analysis { screen(ledger, analysis) } else { ProgressView() }
+            }
+            .id(hidesAmounts)
+            .toolbar {
+                ToolbarItem { if isScoped { accountPicker } }
+                ToolbarItem {
+                    Button { hidesAmounts.toggle() } label: {
+                        Label(hidesAmounts ? "Afficher les montants" : "Masquer les montants", systemImage: hidesAmounts ? "eye.slash" : "eye")
                     }
-            } else {
-                ContentUnavailableView {
-                    Label("Reprendre votre portefeuille", systemImage: "chart.line.uptrend.xyaxis")
-                } description: {
-                    Text("Dans PRISM, ouvrez Données, puis « Préparer le fichier pour l'app Bourse ». Choisissez ensuite ce fichier ici : les valeurs seront comparées avant la reprise.")
-                } actions: {
-                    Button("Choisir le fichier…") { isPicking = true }.buttonStyle(.borderedProminent)
+                    .help(hidesAmounts ? "Afficher les montants" : "Masquer les montants")
+                }
+                ToolbarItem {
+                    Button { isPicking = true } label: { Label("Reprendre un fichier de PRISM…", systemImage: "tray.and.arrow.down") }
+                        .help("Mettre à jour les versements depuis PRISM")
                 }
             }
         }
-        .id(hidesAmounts)
-        .frame(minWidth: 860, minHeight: 600)
+        .safeAreaInset(edge: .bottom) {
+            if feed.isRunning, feed.total > 0 {
+                ProgressView(value: Double(feed.done), total: Double(feed.total)) { Text("Mise à jour des cours, \(feed.done) sur \(feed.total)").font(.caption) }
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 8)
+                    .background(.bar)
+            }
+        }
+        .task {
+            if isAutomatic, refreshedOn != Formats.todayISO() { await feed.run(store: store) }
+        }
+        .task(id: Key(revision: store.revision, account: accountID)) { recompute() }
+        .onReceive(NotificationCenter.default.publisher(for: .prismOpenSection)) { note in
+            if let name = note.object as? String, let wanted = BourseSection(rawValue: name) { section = wanted }
+        }
+    }
+
+    private var welcome: some View {
+        ContentUnavailableView {
+            Label("Votre portefeuille", systemImage: "chart.line.uptrend.xyaxis")
+        } description: {
+            Text("Reprenez ce que PRISM contient déjà : dans PRISM, ouvrez Données, puis « Préparer le fichier pour l'app Bourse ». Les valeurs seront comparées avant la reprise. Vous pouvez aussi partir d'un portefeuille vide.")
+        } actions: {
+            Button("Choisir le fichier de PRISM…") { isPicking = true }.buttonStyle(.borderedProminent)
+            Button("Partir d'un portefeuille vide…") { isCreating = true }
+        }
+    }
+
+    var body: some View {
+        let _ = (Formats.hidesAmounts = hidesAmounts)
+        Group {
+            if let ledger = store.ledger { workspace(ledger) } else { welcome }
+        }
+        .frame(minWidth: 980, minHeight: 640)
         .onAppear { store.undoManager = undoManager }
         .onChange(of: phase) { if phase == .active { store.refreshDay() } }
         .fileImporter(isPresented: $isPicking, allowedContentTypes: [.json]) { result in
@@ -86,7 +180,8 @@ struct BourseView: View {
             }
         }
         .sheet(item: $incoming) { TransferReview(store: store, file: $0.file) }
-        .alert("Action impossible", isPresented: Binding(get: { store.errorMessage != nil && incoming == nil }, set: { if !$0 { store.errorMessage = nil } })) {
+        .sheet(isPresented: $isCreating) { AccountEditor(store: store, account: nil) }
+        .alert("Action impossible", isPresented: Binding(get: { store.errorMessage != nil && incoming == nil && !isCreating }, set: { if !$0 { store.errorMessage = nil } })) {
             Button("OK") { store.errorMessage = nil }
         } message: {
             Text(store.errorMessage ?? "")
@@ -147,10 +242,10 @@ struct TransferReview: View {
         .padding(24)
         .frame(minWidth: 520)
         .confirmationDialog("Remplacer toutes les données de Bourse ?", isPresented: $isConfirming) {
-            Button("Tout remplacer", role: .destructive) { store.backup(force: true); finish(store.update { $0 = file.database }) }
+            Button("Tout remplacer", role: .destructive) { store.backup(force: true); finish(store.update { $0.replaceStocks(with: file.database) }) }
             Button("Annuler", role: .cancel) {}
         } message: {
-            Text("Les ordres saisis ici depuis la dernière reprise disparaissent. Une sauvegarde est faite avant.")
+            Text("Les ordres saisis ici sur les comptes venus de PRISM disparaissent. Vos comptes créés ici, alertes, plans et poids voulus sont gardés. Une sauvegarde est faite avant.")
         }
     }
 }

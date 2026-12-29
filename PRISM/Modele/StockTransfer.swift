@@ -125,9 +125,15 @@ nonisolated extension Database {
         let incoming = other.stocksOnly
         let known = Set(incoming.accounts.map { $0.id })
         let used = Set(holdings.map { $0.accountID })
-        let orphans = accounts.filter { !known.contains($0.id) && used.contains($0.id) }
+        let orphans = accounts.filter { !known.contains($0.id) && (used.contains($0.id) || Database.isBookOwned($0.id)) }
         let orphanIDs = Set(orphans.map { $0.id })
-        flows = incoming.flows + flows.filter { orphanIDs.contains($0.accountID) }
+        // Un versement saisi ici est gardé, sauf si PRISM l'apporte à son tour (même compte, même montant, à cinq jours près).
+        let own = flows.filter { flow in
+            guard !orphanIDs.contains(flow.accountID) else { return true }
+            guard known.contains(flow.accountID), Database.isBookOwned(flow.id) else { return false }
+            return !incoming.flows.contains { $0.accountID == flow.accountID && $0.isIncome == flow.isIncome && abs($0.amount - flow.amount) < 0.005 && abs(Dates.daysBetween($0.date, flow.date)) <= 5 }
+        }
+        flows = incoming.flows + own
         accounts = incoming.accounts + orphans
     }
 }

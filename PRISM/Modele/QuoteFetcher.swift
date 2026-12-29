@@ -147,15 +147,19 @@ nonisolated enum QuoteFetcher {
     }
 
     /// Télécharge les cours quotidiens. `deep` : tout l'historique sur vingt ans ; sinon les trois derniers mois.
+    static func request(_ url: URL, timeout: Double) -> URLRequest {
+        var request = URLRequest(url: url, timeoutInterval: timeout)
+        request.setValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15",
+                         forHTTPHeaderField: "User-Agent")
+        return request
+    }
+
     static func fetch(ticker: String, deep: Bool = true) async throws -> Result {
         let code = symbol(for: ticker).addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? ticker
         guard let url = URL(string: "https://query1.finance.yahoo.com/v8/finance/chart/" + code + query(deep: deep, now: Date()) + "&events=div%2Csplit") else {
             throw Failure.unreadable
         }
-        var request = URLRequest(url: url, timeoutInterval: deep ? 45 : 20)
-        request.setValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15",
-                         forHTTPHeaderField: "User-Agent")
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await URLSession.shared.data(for: request(url, timeout: deep ? 45 : 20))
         if let status = (response as? HTTPURLResponse)?.statusCode, status != 200, status != 404 { throw Failure.http(status) }
         var result = try parse(data)
         result.extras = extras(data)
