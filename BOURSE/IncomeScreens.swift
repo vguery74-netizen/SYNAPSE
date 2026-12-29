@@ -135,7 +135,7 @@ struct DividendEditor: View {
 }
 
 /// Un fichier texte à enregistrer.
-struct TextFile: FileDocument {
+struct GainsFile: FileDocument {
     static var readableContentTypes: [UTType] { [.commaSeparatedText] }
     var text: String
 
@@ -151,7 +151,7 @@ struct GainsScreen: View {
     var store: DataStore
     var analysis: StockAnalysis
     @State private var chosen = 0
-    @State private var file: TextFile?
+    @State private var file: GainsFile?
     @State private var isSaving = false
 
     private var available: [Int] { Array(Set(analysis.years.map { $0.year })).sorted(by: >) }
@@ -209,7 +209,7 @@ struct GainsScreen: View {
 
     private func export() {
         let accounts: [Account] = analysis.portfolios.map { $0.account }
-        file = TextFile(text: GainsReport.csv(year: year, trades: analysis.trades, accounts: accounts, names: analysis.names))
+        file = GainsFile(text: GainsReport.csv(year: year, trades: analysis.trades, accounts: accounts, names: analysis.names))
         isSaving = true
     }
 

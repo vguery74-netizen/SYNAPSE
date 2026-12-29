@@ -183,7 +183,7 @@ struct BourseView: View {
             }
         }
         .sheet(item: $incoming) { TransferReview(store: store, file: $0.file) }
-        .sheet(isPresented: $isCreating) { AccountEditor(store: store, account: nil) }
+        .sheet(isPresented: $isCreating) { StockAccountEditor(store: store, account: nil) }
         .alert("Action impossible", isPresented: Binding(get: { store.errorMessage != nil && incoming == nil && !isCreating }, set: { if !$0 { store.errorMessage = nil } })) {
             Button("OK") { store.errorMessage = nil }
         } message: {

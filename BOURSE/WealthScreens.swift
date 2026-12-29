@@ -199,8 +199,8 @@ struct PerformanceScreen: View {
                 ForEach(years, id: \.year) { entry in
                     GridRow {
                         Text(entry.year).font(.caption.weight(.semibold))
-                        ForEach(0..<12, id: \.self) { MonthCell(value: entry.months[$0]) }
-                        MonthCell(value: entry.total, isStrong: true)
+                        ForEach(0..<12, id: \.self) { ReturnCell(value: entry.months[$0]) }
+                        ReturnCell(value: entry.total, isStrong: true)
                     }
                 }
             }
@@ -249,7 +249,7 @@ struct PerformanceScreen: View {
     }
 }
 
-struct MonthCell: View {
+struct ReturnCell: View {
     var value: Double?
     var isStrong = false
 

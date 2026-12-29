@@ -244,7 +244,7 @@ struct AccountsScreen: View {
             ForEach(ledger.investmentAccounts) { accountCard($0) }
         }
         .navigationTitle("Comptes et contrôle")
-        .sheet(item: $editing) { AccountEditor(store: store, account: $0.account) }
+        .sheet(item: $editing) { StockAccountEditor(store: store, account: $0.account) }
         .sheet(item: $paying) { request in if let account = request.account { DepositEditor(store: store, account: account) } }
         .confirmationDialog("Supprimer ce compte, ses titres et ses ordres ?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } })) {
             Button("Supprimer", role: .destructive) {
@@ -258,7 +258,7 @@ struct AccountsScreen: View {
     }
 }
 
-struct AccountEditor: View {
+struct StockAccountEditor: View {
     var store: DataStore
     var account: Account?
     @State private var name = ""
@@ -295,7 +295,7 @@ struct AccountEditor: View {
         Form {
             Section(account == nil ? "Nouveau compte" : "Modifier le compte") {
                 TextField("Nom", text: $name, prompt: Text("ex. PEA"))
-                Picker("Enveloppe", selection: $kind) { ForEach(AccountEditor.kinds, id: \.self) { Text($0).tag($0) } }
+                Picker("Enveloppe", selection: $kind) { ForEach(StockAccountEditor.kinds, id: \.self) { Text($0).tag($0) } }
                 TextField("Argent présent au départ (€)", text: $start, prompt: Text("0"))
                 TextField("Valeur globale (€)", text: $value, prompt: Text("facultatif"))
                 Notice(text: "La valeur globale sert à un compte que vous ne suivez pas titre par titre, comme une assurance-vie. Laissez-la vide sinon. Aucun numéro de compte ni identifiant n'est demandé.")
@@ -312,7 +312,7 @@ struct AccountEditor: View {
         .onAppear {
             guard let account else { return }
             name = account.name
-            kind = AccountEditor.kinds.contains(account.assetType ?? "") ? (account.assetType ?? "PEA") : "Autre"
+            kind = StockAccountEditor.kinds.contains(account.assetType ?? "") ? (account.assetType ?? "PEA") : "Autre"
             start = Formats.editable(account.start)
             value = account.value.map { Formats.editable($0) } ?? ""
         }
