@@ -1,31 +1,26 @@
-# Essai du rendu seul : le cerveau est-il visible à l'écran ? Avec et sans widgets. Ne fabrique aucune version.
 name: Rendu
 on: { push: { branches: ["claude/verif-*"] } }
 permissions: { contents: read }
 jobs:
-  rendu:
-    strategy: { fail-fast: false, matrix: { mac: [macos-26, macos-26-intel] } }
-    runs-on: ${{ matrix.mac }}
-    timeout-minutes: 40
-    defaults: { run: { working-directory: SYNAPSE } }
+  agenda:
+    runs-on: macos-26
+    timeout-minutes: 20
+    env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}" }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: npm, cache-dependency-path: SYNAPSE/package-lock.json }
-      - run: npm ci
-      - run: npm run tauri build -- --bundles app --config '{"build":{"beforeBuildCommand":"npm run build"},"bundle":{"externalBin":[],"resources":null}}'
-      - name: Mesure
+      - name: Accès au calendrier
         run: |
-          D="$HOME/Library/Application Support/Synapse"; mkdir -p "$D"
-          for v in widgets simple; do
-            if [ $v = widgets ]; then rm -f "$D/config.json"; else echo '{"version":4,"widgets":[]}' > "$D/config.json"; fi
-            SYNAPSE_ESSAI=$v src-tauri/target/release/bundle/macos/SYNAPSE.app/Contents/MacOS/synapse > /tmp/$v.log 2>&1 &
-            PID=$!; sleep 16
-            screencapture -x /tmp/$v.png || true
-            kill $PID || true; wait $PID 2>/dev/null || true
-            sips -s format bmp /tmp/$v.png --out /tmp/$v.bmp > /dev/null || true
-            echo "VARIANTE $v : $(python3 essais/vue.py /tmp/$v.bmp || true)"
-            grep ESSAI /tmp/$v.log | grep -v '"step":"page"' || true
-            sips -s format jpeg -s formatOptions 35 -Z 640 /tmp/$v.png --out /tmp/$v.jpg > /dev/null || true
-            base64 -i /tmp/$v.jpg | tr -d '\n' | fold -w 900 | sed "s/^/VUE$v /" || true
-          done
+          vue() { screencapture -x /tmp/$1.png; sips -s format jpeg -s formatOptions 40 -Z 1000 /tmp/$1.png --out /tmp/$1.jpg >/dev/null; base64 -i /tmp/$1.jpg | tr -d '\n' | fold -w 900 | sed "s/^/VUE$1 /"; }
+          tcc() { for d in "$HOME/Library/Application Support/com.apple.TCC/TCC.db" "/Library/Application Support/com.apple.TCC/TCC.db"; do echo "TCC $1"; sudo sqlite3 "$d" "select service,client,client_type,auth_value,auth_reason,length(csreq),hex(csreq) from access where client like '%synapse%' or client like '%Synapse%' or service like '%Calendar%'" 2>&1 | sed 's/^/TCC   /'; done; }
+          csrutil status; which cliclick || brew install cliclick >/dev/null 2>&1 || true
+          gh release download synapse-115 -p SYNAPSE.zip; ditto -x -k SYNAPSE.zip /Applications
+          codesign -dvv /Applications/SYNAPSE.app 2>&1 | grep -E "Identifier|flags|Signature"; codesign -dvv /Applications/SYNAPSE.app/Contents/MacOS/synapse-mac 2>&1 | grep -E "Identifier|flags|Signature"
+          tcc avant
+          (log stream --style compact --predicate 'subsystem == "com.apple.TCC"' > /tmp/tcc.log 2>&1 &)
+          open /Applications/SYNAPSE.app; sleep 12; vue A
+          cliclick c:80,186 || osascript -e 'tell application "System Events" to click at {80, 186}'; sleep 8; vue B
+          osascript -e 'tell application "System Events" to get {name, name of every window} of (every process whose name contains "Notification" or name contains "tccd" or name contains "CoreServicesUIAgent")' 2>&1 | sed 's/^/PROC /' || true
+          osascript -l JavaScript -e 'const s=Application("System Events"); const o=[]; for (const n of ["UserNotificationCenter","universalAccessAuthWarn"]) { try { const p=s.processes[n]; for (const w of p.windows()) for (const b of w.buttons()) o.push(n+":"+b.name()); } catch(e){o.push(n+" "+e)} } o.join(" | ")' 2>&1 | sed 's/^/BOUT /' || true
+          osascript -l JavaScript -e 'const p=Application("System Events").processes["UserNotificationCenter"]; const b=p.windows[0].buttons().filter(b=>/Full|Allow|OK/i.test(b.name())&&!/Don/i.test(b.name())); const n=b.map(x=>x.name()); (b.find(x=>/Full/.test(x.name()))||b[b.length-1]).click(); n.join()' 2>&1 | sed 's/^/CLIC /' || true
+          sleep 5; vue C; tcc accord
+          pkill -x synapse; sleep 3; open /Applications/SYNAPSE.app; sleep 12; vue D; tcc reouverture
+          grep -iE "calendar|synapse" /tmp/tcc.log | grep -iE "AUTHREQ|deny|csreq|match|attrib|prompt|update" | cut -c1-420 | tail -60 | sed 's/^/LOG /'
