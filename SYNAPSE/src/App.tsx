@@ -411,6 +411,7 @@ function SettingsPanel({ config, widgets, close, change }: { config: Config; wid
       {pickRow("Mode à l'ouverture", p.defaultMode, [["hud", "HUD & Dock"], ["constellation", "Constellation"]], (v) => change({ defaultMode: v as Mode }))}
       {pickRow("Raccourci global", p.globalShortcut, [["Alt+Space", "⌥ Espace"], ["Super+Shift+Space", "⌘ ⇧ Espace"]], (v) => change({ globalShortcut: v }))}
       {toggle("Ouvrir au démarrage du Mac", p.launchAtLogin, (v) => change({ launchAtLogin: v }))}
+      {toggle("Ouvrir Kobo quand la liseuse est branchée", p.openKoboOnPlug, (v) => change({ openKoboOnPlug: v }))}
       {toggle("Masquer après un lancement", p.hideAfterLaunch, (v) => change({ hideAfterLaunch: v }))}
       {toggle("Sons", p.soundEnabled, (v) => change({ soundEnabled: v }))}
       <button onClick={widgets} className={row}>Widgets et actualités<span className="text-white/65">{config.widgets.length} affiché{config.widgets.length > 1 ? "s" : ""}</span></button>

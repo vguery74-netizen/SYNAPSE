@@ -23,7 +23,7 @@ export async function saveConfig(config: Config): Promise<void> {
 export async function launchTool(tool: Tool): Promise<void> { if (isMac) await invoke("launch", { id: tool.id }); }
 export async function hideWindow(): Promise<void> { if (isMac) await invoke("hide_window"); }
 export async function applySystem(p: Config["preferences"]): Promise<string | null> {
-  return isMac ? invoke<string | null>("apply_preferences", { shortcut: p.globalShortcut, launchAtLogin: p.launchAtLogin }) : null;
+  return isMac ? invoke<string | null>("apply_preferences", { shortcut: p.globalShortcut, launchAtLogin: p.launchAtLogin, openKoboOnPlug: p.openKoboOnPlug }) : null;
 }
 export async function onShown(cb: () => void): Promise<void> { if (isMac) await (await import("@tauri-apps/api/event")).listen("shown", cb); }
 

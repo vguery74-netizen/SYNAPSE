@@ -28,7 +28,7 @@ import kobo  # noqa: E402
 import online  # noqa: E402
 
 SUGGESTIONS = online.SuggestionJob()
-STATIC = {"app.css": "text/css; charset=utf-8", "app.js": "text/javascript; charset=utf-8"}
+STATIC = {"app.css": "text/css; charset=utf-8", "app.js": "text/javascript; charset=utf-8", "outfit.woff2": "font/woff2"}
 
 TOKEN = secrets.token_urlsafe(24)
 STATE = {"device": None, "port": 8765}

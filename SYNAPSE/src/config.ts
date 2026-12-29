@@ -9,6 +9,8 @@ export interface Preferences {
   defaultMode: Mode;
   globalShortcut: string;
   launchAtLogin: boolean;
+  /** Ouvre Kobo Manager dès que la liseuse est branchée. */
+  openKoboOnPlug: boolean;
   soundEnabled: boolean;
   /** Masquer SYNAPSE après un lancement, pour laisser la place à l'app ouverte. */
   hideAfterLaunch: boolean;
@@ -39,7 +41,7 @@ const t = (id: string, name: string, lobeId: LobeId, type: ToolType, target: str
 
 export const DEFAULT_CONFIG: Config = {
   version: 6,
-  preferences: { defaultMode: "hud", globalShortcut: "Alt+Space", launchAtLogin: true, soundEnabled: true, hideAfterLaunch: true },
+  preferences: { defaultMode: "hud", globalShortcut: "Alt+Space", launchAtLogin: true, openKoboOnPlug: true, soundEnabled: true, hideAfterLaunch: true },
   // Angles en degrés, depuis l'est, dans le sens des aiguilles d'une montre (y vers le bas).
   lobes: [
     { id: "code", name: "Cortex Code", color: "#38BDF8", sectorAngle: -140 },
@@ -141,7 +143,7 @@ export function readConfig(raw: unknown): Config {
     preferences: {
       defaultMode: p.defaultMode === "constellation" ? "constellation" : "hud",
       globalShortcut: str(p.globalShortcut, 40) ?? base.preferences.globalShortcut,
-      launchAtLogin: bool(p.launchAtLogin, true), soundEnabled: bool(p.soundEnabled, true),
+      launchAtLogin: bool(p.launchAtLogin, true), openKoboOnPlug: bool(p.openKoboOnPlug, true), soundEnabled: bool(p.soundEnabled, true),
       hideAfterLaunch: bool(p.hideAfterLaunch, true),
     },
     lobes, tools, routines, feeds, widgets: Array.isArray(r.widgets) ? widgetIds([...r.widgets, ...(version < 4 ? ["kobo"] : []), ...(version < 5 ? ["colis"] : []), ...(version < 6 ? ["admin"] : [])]) : base.widgets, layout: readLayout(r.layout),

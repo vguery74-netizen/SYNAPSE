@@ -123,6 +123,29 @@ jobs:
           # SYNAPSE tuée d'un coup : le service doit s'arrêter seul.
           kill -9 $PID; sleep 8
           if pgrep -x synapse-kobo; then echo "Le service tourne encore"; exit 1; fi
+      - name: Branchement de la liseuse
+        run: |
+          # Une fausse Kobo sur une image disque : son arrivée doit ouvrir la fenêtre, une seule fois, et pas si le réglage est coupé.
+          APP="$PWD/src-tauri/target/release/bundle/macos/SYNAPSE.app/Contents/MacOS"
+          CONF="$HOME/Library/Application Support/Synapse/config.json"
+          rm -rf /tmp/liseuse; python3 ../KOBO/test/fabrique.py /tmp/liseuse
+          hdiutil create -quiet -volname KOBOeReader -srcfolder /tmp/liseuse -fs "MS-DOS FAT32" -format UDRW /tmp/liseuse.dmg
+          # Le réglage n'existe pas encore dans un ancien fichier : il est actif.
+          python3 -c 'import json,os,sys; p=sys.argv[1]; c=json.load(open(p)) if os.path.exists(p) else None; c and (c["preferences"].pop("openKoboOnPlug",None), json.dump(c,open(p,"w")))' "$CONF"
+          "$APP/synapse" > /tmp/b.log 2>&1 & PID=$!
+          sleep 12; if pgrep -x synapse-kobo; then echo "Ouverte sans liseuse"; exit 1; fi
+          hdiutil attach -quiet /tmp/liseuse.dmg; ls -a /Volumes/KOBOeReader; sleep 14
+          pgrep -x synapse-kobo || { cat /tmp/b.log; exit 1; }
+          N=$(pgrep -x synapse-kobo | sort | tr '\n' ' ')
+          screencapture -x /tmp/branche.png; sips -s format jpeg -s formatOptions 45 -Z 1100 /tmp/branche.png --out /tmp/branche.jpg >/dev/null
+          base64 -i /tmp/branche.jpg | tr -d '\n' | fold -w 900 | sed 's/^/BRANCHEVUE /'; echo
+          sleep 6; [ "$(pgrep -x synapse-kobo | sort | tr '\n' ' ')" = "$N" ]
+          kill -9 $PID; sleep 8; hdiutil detach -quiet -force /Volumes/KOBOeReader
+          python3 -c 'import json,sys; p=sys.argv[1]; c=json.load(open(p)); c["preferences"]["openKoboOnPlug"]=False; json.dump(c,open(p,"w"))' "$CONF"
+          "$APP/synapse" > /tmp/b.log 2>&1 & PID=$!
+          sleep 12; hdiutil attach -quiet /tmp/liseuse.dmg; sleep 10
+          if pgrep -x synapse-kobo; then echo "Ouverte malgré le réglage coupé"; exit 1; fi
+          kill -9 $PID; hdiutil detach -quiet -force /Volumes/KOBOeReader; rm "$CONF"
       - name: Mise à jour de PRISM
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |

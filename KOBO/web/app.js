@@ -17,7 +17,7 @@ const S = {
   device: null, books: [], collections: [], byId: new Map(), online: false, unmounted: [],
   view: store.get("view", "all"), layout: store.get("layout", "shelves"), group: store.get("group", "collections"),
   sort: store.get("sort", "added"), q: "", sel: new Set(), anchor: null, visible: [],
-  theme: store.get("theme", "auto"), fx: store.get("fx", true), kepub: store.get("kepub", true), hideWarn: false,
+  theme: store.get("decor", "classique"), fx: store.get("fx", true), kepub: store.get("kepub", true), hideWarn: false,
   sug: { open: store.get("sugOpen", true), basis: store.get("sugBasis", "library"), col: "", ticker: store.get("ticker", true), items: [], status: "idle", key: "", error: "" },
   caseKey: null, book: null
 };
@@ -81,11 +81,11 @@ const ICON = {
 };
 const svg = (d, size = 15, sw = 2) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"></path></svg>`;
 const THEMES = {
-  auto: { label: "Auto", icon: ICON.auto, hint: "Le thème suit la saison." },
-  classique: { label: "Classique", icon: ICON.book, hero: ICON.open, greeting: "Votre bibliothèque", hint: "Sobre et lisible, toute l’année." },
-  noel: { label: "Noël", icon: ICON.tree, hero: ICON.tree, greeting: "Joyeuses fêtes de lecture", hint: "Guirlande lumineuse, flocons et étoiles dorées." },
-  automne: { label: "Automne", icon: ICON.leaf, hero: ICON.leaf, greeting: "Une saison pour lire", hint: "Feuilles qui tombent, tons cuivre et brique." },
-  hiver: { label: "Hiver", icon: ICON.flake, hero: ICON.flake, greeting: "Bien au chaud avec un livre", hint: "Nuit d’hiver et neige qui tombe." }
+  auto: { label: "Saison", icon: ICON.auto },
+  classique: { label: "Sobre", icon: ICON.book, greeting: "", hint: "Le même fond que SYNAPSE, toute l’année." },
+  noel: { label: "Noël", icon: ICON.tree, greeting: "Joyeuses fêtes de lecture", hint: "Reflets rouge et vert, neige légère." },
+  automne: { label: "Automne", icon: ICON.leaf, greeting: "Une saison pour lire", hint: "Reflets cuivre, quelques feuilles." },
+  hiver: { label: "Hiver", icon: ICON.flake, greeting: "Bien au chaud avec un livre", hint: "Nuit bleue et neige." }
 };
 function seasonTheme(d = new Date()) {
   const m = d.getMonth() + 1, day = d.getDate();
@@ -100,54 +100,29 @@ function applyTheme() {
   const t = effTheme();
   document.body.className = "t-" + t;
   $("#themes").innerHTML = Object.keys(THEMES).map((k) => `<button type="button" data-act="theme" data-k="${k}" aria-pressed="${S.theme === k}">${svg(THEMES[k].icon)}${esc(THEMES[k].label)}</button>`).join("");
-  $("#themeHint").textContent = S.theme === "auto" ? "Automatique : " + THEMES[t].label.toLowerCase() + "." : THEMES[t].hint;
+  $("#themeHint").textContent = S.theme === "auto" ? "Suit la saison. En ce moment : " + THEMES[t].label.toLowerCase() + "." : THEMES[t].hint;
   $("#greet").textContent = THEMES[t].greeting;
   $("#fxToggle").setAttribute("aria-pressed", S.fx);
   $("#kepubToggle").setAttribute("aria-pressed", S.kepub);
-  drawGarland(t === "noel");
   drawParticles(t);
-}
-function drawGarland(on) {
-  const g = $("#garland"); g.hidden = !on; if (!on) { g.innerHTML = ""; return; }
-  let wire = "M0 2"; for (let i = 0; i < 20; i++) wire += ` Q${i * 50 + 25} 22 ${i * 50 + 50} 2`;
-  const cols = ["#e03b3b", "#f0c02f", "#3aa364", "#4a82e0"];
-  let h = `<svg width="100%" height="26" viewBox="0 0 1000 26" preserveAspectRatio="none"><path d="${wire}" fill="none" stroke="#2c5a3f" stroke-width="2"></path></svg>`;
-  for (let i = 0; i < 40; i++) {
-    const pos = (i + 0.5) / 40, local = (pos * 20) % 1, top = 2 + 38 * local * (1 - local), c = cols[i % 4];
-    h += `<span class="bulb" style="left:calc(${(pos * 100).toFixed(2)}% - 4px);top:${top.toFixed(1)}px;background:${c};box-shadow:0 0 8px ${c};animation-delay:${((i * 7) % 10) * 0.18}s"></span>`;
-  }
-  g.innerHTML = h;
 }
 function drawParticles(t) {
   const fx = $("#fx");
-  const n = !S.fx ? 0 : t === "automne" ? 22 : t === "hiver" ? 70 : t === "noel" ? 38 : 0;
+  const n = !S.fx || reduceMotion() ? 0 : t === "automne" ? 12 : t === "hiver" ? 50 : t === "noel" ? 36 : 0;
   let h = "";
   for (let i = 0; i < n; i++) {
     const r = (k) => { const x = Math.sin((i + 1) * 12.9898 + k * 78.233) * 43758.5453; return x - Math.floor(x); };
-    let size, dur, inner;
-    if (t === "automne") {
-      size = Math.round(16 + r(1) * 18); dur = 10 + r(2) * 9;
-      const c = ["#c2551a", "#d98a1f", "#9e3b16", "#b8862b", "#8c4a1f", "#cf6f2a"][i % 6];
-      inner = `<svg width="${size}" height="${size}" viewBox="0 0 24 24"><path d="M12 2c5 3.5 8 7.6 8 11.5a8 8 0 0 1-16 0C4 9.6 7 5.5 12 2z" fill="${c}"/><path d="M12 5v16M12 11l-3.5-2.5M12 14l3.8-2.6M12 17l-3-2" stroke="rgba(60,25,5,.45)" fill="none"/></svg>`;
-    } else if (t === "hiver") {
-      size = Math.round(3 + r(1) * 6); dur = 8 + r(2) * 10;
-      inner = `<div style="width:${size}px;height:${size}px;border-radius:50%;background:#fff;box-shadow:0 0 ${size}px rgba(255,255,255,.6)"></div>`;
-    } else {
-      const star = i % 6 === 0; size = Math.round(star ? 10 + r(1) * 6 : 10 + r(1) * 10); dur = 12 + r(2) * 10;
-      inner = star ? `<svg width="${size}" height="${size}" viewBox="0 0 24 24"><path d="M12 2l2.6 6.9 7.4.3-5.8 4.6 2 7.2L12 16.8 5.8 21l2-7.2L2 9.2l7.4-.3z" fill="#c9a227"/></svg>`
-        : `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="#9db2c6" stroke-width="1.8" stroke-linecap="round"><path d="${ICON.flake}M12 2l-2 2.5M12 2l2 2.5M12 22l-2-2.5M12 22l2-2.5"/></svg>`;
-    }
-    const op = t === "hiver" ? (0.45 + r(5) * 0.5).toFixed(2) : 0.9;
-    h += `<div class="fall" style="left:${(r(4) * 100).toFixed(2)}%;animation-duration:${dur.toFixed(1)}s;animation-delay:${(-r(3) * dur).toFixed(1)}s;opacity:${op}"><div class="sway" style="animation-duration:${(3 + r(6) * 4).toFixed(1)}s;animation-delay:${(-r(7) * 4).toFixed(1)}s">${inner}</div></div>`;
+    const leaf = t === "automne", size = Math.round(leaf ? 12 + r(1) * 10 : 2 + r(1) * 3), dur = (leaf ? 16 : 14) + r(2) * 14;
+    const inner = leaf ? `<svg width="${size}" height="${size}" viewBox="0 0 24 24"><path d="M12 2c5 3.5 8 7.6 8 11.5a8 8 0 0 1-16 0C4 9.6 7 5.5 12 2z" fill="${["#c2551a", "#d98a1f", "#b8862b"][i % 3]}"/></svg>` : `<span class="flake" style="width:${size}px;height:${size}px"></span>`;
+    h += `<div class="fall" style="left:${(r(4) * 100).toFixed(2)}%;animation-duration:${dur.toFixed(1)}s;animation-delay:${(-r(3) * dur).toFixed(1)}s;opacity:${(0.35 + r(5) * 0.4).toFixed(2)}"><div class="sway" style="animation-duration:${(3 + r(6) * 4).toFixed(1)}s;animation-delay:${(-r(7) * 4).toFixed(1)}s">${inner}</div></div>`;
   }
   fx.innerHTML = h;
 }
 
 /* ------------------------------------------------------------------ apparence des livres */
-const PALETTE = [["#163c6b", "#dfe8f4"], ["#0f4a4a", "#d4ece9"], ["#5b3a29", "#efdfc8"], ["#24508f", "#f5ebbf"], ["#7d5f10", "#f6eed6"], ["#a35d17", "#f8e6c6"],
-  ["#4a6536", "#f1e9cd"], ["#7a1f1f", "#efd3ad"], ["#2f2f2f", "#ecdcb9"], ["#1f5a7a", "#dbedf5"], ["#3d3550", "#e9e2f2"], ["#7a2f5a", "#f7dfea"]];
+const PALETTE = ["#1d3b57", "#3a2459", "#57212f", "#573f17", "#14463a", "#2b3347", "#1b4d63", "#2d2f6b", "#5a2348", "#4a3216", "#1a4a4a", "#38405c"].map((c) => [c, "#f4f7fc"]);
 function hash(s) { let h = 7; for (const ch of String(s)) h = (h * 31 + ch.charCodeAt(0)) % 99991; return h; }
-const COVER_COLORS = store.get("coverColors", {});
+const COVER_COLORS = store.get("coverTints", {});
 const colorKey = (b) => b.id + "|" + (b.size || 0);
 const colorsOf = (b) => COVER_COLORS[colorKey(b)] || PALETTE[hash(b.title + "|" + b.author) % PALETTE.length];
 /* Couleur dominante de la vraie couverture (calculée une fois, gardée en mémoire du navigateur) */
@@ -170,9 +145,9 @@ function pumpColors() {
         const k = Math.max(r, g, bl) > 200 ? 0.62 : 0.85;  // assombrit un peu les couvertures très claires
         const base = `rgb(${Math.round(r * k)},${Math.round(g * k)},${Math.round(bl * k)})`;
         const lum = (0.299 * r + 0.587 * g + 0.114 * bl) * k;
-        COVER_COLORS[colorKey(b)] = [base, lum > 150 ? "#1d1a16" : "#f7efe0"];
+        COVER_COLORS[colorKey(b)] = [base, lum > 140 ? "#0b0e16" : "#f4f7fc"];
         const keys = Object.keys(COVER_COLORS); if (keys.length > 3000) delete COVER_COLORS[keys[0]];
-        store.set("coverColors", COVER_COLORS);
+        store.set("coverTints", COVER_COLORS);
         document.querySelectorAll(`.spinebtn[data-id="${CSS.escape(b.id)}"]`).forEach((el) => { el.outerHTML = spine(b, el.dataset.act === "openbook"); });
       } catch (e) { /* image illisible : on garde la couleur générée */ }
       colorBusy--; pumpColors();
@@ -199,17 +174,14 @@ document.addEventListener("error", (e) => {
 function spine(b, big) {
   wantCoverColor(b);
   const h = hash(b.id), k = big ? 1.22 : 1, [c0, c1] = colorsOf(b);
-  const w = Math.round((34 + (h % 4) * 5 + (b.title.length > 22 ? 6 : 0)) * k), ht = Math.round((182 + (h % 5) * 11) * k);
-  const fs = ((b.title.length > 20 ? 11.5 : w > 42 ? 14 : 12.5) * (big ? 1.15 : 1)).toFixed(1);
+  const w = Math.round((40 + (h % 4) * 5) * k), ht = Math.round((202 + (h % 5) * 12) * k);
+  const fs = ((b.title.length > 24 ? 14 : 15.5) * (big ? 1.12 : 1)).toFixed(1);
   const label = b.title + " — " + b.author + (b.pending ? " (à importer)" : "") + (b.status === 1 ? " — " + b.percent + " %" : "") + (big ? "" : " · clic : ouvrir · ⌘-clic : sélectionner");
   const cls = ["spine", S.sel.has(b.id) && !big ? "sel" : "", b.pending && !S.sel.has(b.id) ? "pending" : ""].join(" ");
   return `<button type="button" class="spinebtn" data-act="${big ? "openbook" : "pick"}" data-id="${esc(b.id)}" draggable="true" aria-label="${esc(label)}" title="${esc(label)}">
-    <span class="${cls}" style="width:${w}px;height:${ht}px;color:${c1};background:linear-gradient(90deg,rgba(0,0,0,.25),rgba(255,255,255,.16) 16%,rgba(255,255,255,0) 42%,rgba(0,0,0,.1) 82%,rgba(0,0,0,.3)),${c0}">
-      ${b.status === 1 ? '<span class="ribbon"></span>' : ""}
-      <span class="band" style="top:12px;height:5px;border-top:1.5px solid ${c1};border-bottom:1.5px solid ${c1}"></span>
+    <span class="${cls}" style="width:${w}px;height:${ht}px;color:${c1};background:linear-gradient(90deg,rgba(255,255,255,.16),rgba(255,255,255,0) 26%,rgba(0,0,0,.22)),${c0}">
+      ${b.status === 1 ? `<span class="mk"><span class="bar"><i style="width:${b.percent}%"></i></span></span>` : b.status === 2 ? `<span class="mk">${svg(ICON.check, 14, 2)}</span>` : ""}
       <span class="st" style="font-size:${fs}px"><span>${esc(b.title)}</span></span>
-      <span class="band" style="bottom:38px;height:0;border-top:1.5px solid ${c1}"></span>
-      <span class="cote">${esc(fold(surname(b.author)).slice(0, 3).toUpperCase() || "—")}</span>
     </span></button>`;
 }
 const byShelf = (x, y) => fold(surname(x.author)).localeCompare(fold(surname(y.author)), "fr") ||
@@ -245,7 +217,7 @@ const NAV = [
   { k: "nocol", label: "Sans collection", icon: ICON.nocol, f: (b) => b.collections.length === 0 },
   { k: "pending", label: "À importer", icon: ICON.pending, f: (b) => b.pending }
 ];
-const COLCOLORS = ["#b4471f", "#2f63c9", "#2e8b57", "#7b5bb5", "#c08a1e", "#0f7d8a", "#b0306a", "#6b7a2a"];
+const COLCOLORS = ["#38bdf8", "#a855f7", "#f59e0b", "#10b981", "#f43f5e", "#2dd4bf", "#818cf8", "#a3e635"];
 const colColor = (name) => { const i = S.collections.findIndex((c) => c.name === name); return COLCOLORS[(i < 0 ? hash(name) : i) % COLCOLORS.length]; };
 const inView = (b, v) => { const n = NAV.find((x) => x.k === v); return n ? n.f(b) : b.collections.includes(v.slice(4)); };
 const viewName = (v) => { const n = NAV.find((x) => x.k === v); return n ? n.label : v.slice(4); };
@@ -274,11 +246,9 @@ function renderSide() {
     $("#nav").innerHTML = ""; $("#cols").innerHTML = ""; return;
   }
   const used = d.total ? Math.round((d.total - d.free) / d.total * 100) : 0;
-  const c = d.compat || {}, lvl = { ok: "compatible", attention: "compatible, à surveiller", lecture: c.writable ? "écriture forcée" : "lecture seule" }[c.level] || "";
-  $("#devcard").innerHTML = `<svg width="38" height="52" viewBox="0 0 40 54" aria-hidden="true"><rect x="1.5" y="1.5" width="37" height="51" rx="6" fill="none" stroke="currentColor" stroke-width="2.4" opacity=".9"/><rect x="7" y="7" width="26" height="36" rx="1.5" fill="currentColor" opacity=".16"/><path d="M11 14h18M11 19h18M11 24h13" stroke="currentColor" stroke-width="2" stroke-linecap="round" opacity=".55"/></svg>
-    <div style="min-width:0;flex:1"><div class="d-name">${esc(d.model && d.model !== "Kobo" ? d.model : d.name)}</div>
-    <small>${d.firmware ? "Logiciel " + esc(d.firmware) : ""}</small><span class="pill ${esc(c.level)}">${esc(lvl)}</span>
-    <div class="meter" title="${used} % utilisé"><i style="width:${used}%"></i></div><small>${fmtSize(d.free)} libres sur ${fmtSize(d.total)}</small></div>`;
+  const c = d.compat || {}, lvl = { ok: "compatible", attention: "à surveiller", lecture: c.writable ? "écriture forcée" : "lecture seule" }[c.level] || "";
+  $("#devcard").innerHTML = `<div class="head"><span class="d-name">${esc(d.model && d.model !== "Kobo" ? d.model : d.name)}</span><span class="pill ${esc(c.level)}">${esc(lvl)}</span></div>
+    <div class="meter" title="${used} % utilisé"><i style="width:${used}%"></i></div><small>${fmtSize(d.free)} libres sur ${fmtSize(d.total)}</small>${d.firmware ? `<small>Logiciel ${esc(d.firmware)}</small>` : ""}`;
   $("#nav").innerHTML = NAV.filter((n) => n.k !== "pending" || S.books.some((b) => b.pending)).map((n) =>
     `<li><button type="button" data-act="view" data-v="${n.k}" aria-pressed="${S.view === n.k}"><span class="ico">${svg(n.icon, 16)}</span><span class="lbl">${esc(n.label)}</span><span class="n">${S.books.filter(n.f).length}</span></button></li>`).join("");
   $("#cols").innerHTML = S.collections.length ? S.collections.map((c) =>
@@ -304,15 +274,14 @@ function renderContent() {
   const list = currentList();
   const reading = S.books.filter((b) => b.status === 1);
   if (S.view === "all" && !S.q && reading.length) {
-    const t = THEMES[effTheme()];
-    h += `<div class="panel"><span class="deco">${svg(t.hero, 150, 1.1)}</span><h2>Continuer la lecture</h2><div class="reading">` +
+    h += `<div class="panel"><h2>Continuer la lecture</h2><div class="reading">` +
       reading.map((b) => `<button type="button" class="rcard" data-act="pick" data-id="${esc(b.id)}"><span class="mini" style="position:relative">${coverHTML(b)}</span>
         <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:3px"><span class="t">${esc(b.title)}</span><span class="muted">${esc(b.author)}</span>
         <span style="display:flex;align-items:center;gap:8px;margin-top:4px"><span class="bar"><i style="width:${b.percent}%"></i></span><span class="muted">${b.percent} %</span></span></span></button>`).join("") + `</div></div>`;
   }
   const grpBtn = (k, l) => `<button type="button" data-act="group" data-k="${k}" aria-pressed="${S.group === k}">${l}</button>`;
   const layBtn = (k, l, i) => `<button type="button" data-act="layout" data-k="${k}" aria-pressed="${S.layout === k}">${svg(i)}${l}</button>`;
-  h += `<section class="sect"><div class="head"><h2>${esc(S.view === "all" ? "Tous les livres" : viewName(S.view))}</h2><span class="muted grow">${plural(list.length, "livre")} · clic : ouvrir un livre · ⌘-clic : en sélectionner plusieurs</span>
+  h += `<section class="sect"><div class="head"><h2>${esc(S.view === "all" ? "Tous les livres" : viewName(S.view))}</h2><span class="muted grow" title="⌘-clic pour en sélectionner plusieurs">${plural(list.length, "livre")}</span>
     ${S.layout === "shelves" ? `<span class="muted">Ranger par</span><div class="seg" role="group" aria-label="Ranger par">${grpBtn("collections", "Collections")}${grpBtn("authors", "Auteurs A–Z")}</div>` :
       `<label class="muted">Trier <select id="sort">${[["added", "Ajout récent"], ["title", "Titre"], ["author", "Auteur"], ["series", "Série"], ["read", "Lecture récente"], ["progress", "Progression"]].map(([v, l]) => `<option value="${v}" ${S.sort === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>`}
     <div class="seg" role="group" aria-label="Affichage">${layBtn("shelves", "Étagères", ICON.shelves)}${layBtn("covers", "Couvertures", ICON.covers)}${layBtn("list", "Liste", ICON.list)}</div></div>`;
@@ -347,7 +316,7 @@ function shelvesHTML(list) {
     shelves = S.collections.map((c) => ({ key: "col:" + c.name, name: c.name, color: colColor(c.name), books: list.filter((b) => b.collections.includes(c.name)).sort(byShelf), slot: writable(), col: c.name }))
       .filter((x) => x.books.length || !S.q);
     const loose = list.filter((b) => !b.collections.length).sort(byShelf);
-    if (loose.length) shelves.push({ key: "loose", name: "Non classés", color: "var(--ink3)", books: loose });
+    if (loose.length) shelves.push({ key: "loose", name: "Non classés", color: "#94a3b8", books: loose });
   } else {
     const isCol = S.view.startsWith("col:");
     shelves = [{ key: isCol ? S.view : "list", name: viewName(S.view), color: isCol ? colColor(S.view.slice(4)) : "var(--accent)", books: list.slice().sort(byShelf), full: true, slot: isCol && writable(), col: isCol ? S.view.slice(4) : null }];
@@ -436,7 +405,7 @@ document.addEventListener("click", async (e) => {
   if (a === "pick") return pick(el.dataset.id, e);
   if (a === "openbook") return openBook(el.dataset.id);
   if (a === "view") { S.view = el.dataset.v; store.set("view", S.view); S.sel.clear(); render(); return; }
-  if (a === "theme") { S.theme = el.dataset.k; store.set("theme", S.theme); applyTheme(); renderContent(); return; }
+  if (a === "theme") { S.theme = el.dataset.k; store.set("decor", S.theme); applyTheme(); renderContent(); return; }
   if (a === "layout") { S.layout = el.dataset.k; store.set("layout", S.layout); renderContent(); return; }
   if (a === "group") { S.group = el.dataset.k; store.set("group", S.group); renderContent(); return; }
   if (a === "clearSel") { S.sel.clear(); render(); return; }
@@ -458,6 +427,9 @@ document.addEventListener("change", async (e) => {
 });
 $("#q").addEventListener("input", (e) => { S.q = e.target.value; renderContent(); });
 $("#fxToggle").onclick = () => { S.fx = !S.fx; store.set("fx", S.fx); applyTheme(); };
+function showDisplay(on) { $("#display").hidden = !on; $("#btnDisplay").setAttribute("aria-expanded", on); }
+$("#btnDisplay").onclick = () => showDisplay($("#display").hidden);
+document.addEventListener("mousedown", (e) => { if (!$("#display").hidden && !e.target.closest("#display, #btnDisplay")) showDisplay(false); });
 $("#kepubToggle").onclick = () => { S.kepub = !S.kepub; store.set("kepub", S.kepub); applyTheme(); };
 $("#btnClearSel").onclick = () => { S.sel.clear(); render(); };
 $("#btnDelete").onclick = () => deleteSelected();
@@ -587,66 +559,58 @@ function openBook(id) {
   const d = draftOf(b);
   S.book = { id, orig: d, draft: { ...d }, hl: {}, net: { open: false, loading: false, cands: [], error: "" }, coverFile: null, coverOnline: null, coverPreview: "", saved: false, saving: false };
   const ro = !b.pending && !writable();
-  const [c0, c1] = colorsOf(b);
   const ov = $("#bookOv");
   const caseName = S.caseKey ? S.caseName : (b.collections[0] || "Bibliothèque");
   const field = (k, label, cls = "", extra = "") => `<label>${label}<input class="${cls}" data-f="${k}" value="${esc(d[k])}" ${ro ? "disabled" : ""} ${extra}></label>`;
-  ov.innerHTML = `<form class="book" id="bookForm" role="dialog" aria-modal="true" aria-label="${esc(b.title)}">
-    <div class="board l" style="background:${c0}"><div class="page">
-      <span class="cap">${esc(S.caseKey ? "Collection · " + caseName : caseName)}</span>
-      ${field("title", "Titre", "ttl")}${field("authors", "Auteur(s)", "aut", 'placeholder="Prénom Nom & Prénom Nom"')}
-      <div style="display:flex;gap:16px">${field("series", "Série", "ser", 'placeholder="Aucune"')}<label style="width:76px">Tome<input class="ser" data-f="series_index" value="${esc(d.series_index)}" inputmode="decimal" placeholder="—" ${ro ? "disabled" : ""}></label></div>
-      <label style="flex:1">Résumé<textarea data-f="description" placeholder="Écrivez ici la quatrième de couverture…" ${ro ? "disabled" : ""}>${esc(d.description)}</textarea></label>
-      <span class="folio" aria-hidden="true">— 1 —</span></div></div>
-    <div class="board r" style="background:${c0}"><div class="page" id="bkRight"></div></div>
-    <div class="flipcover" aria-hidden="true"><span class="face front">${hasFileCover(b) ? `<img alt="" src="${coverURL(b)}" data-fallback="${esc(b.id)}">` : genCover(b)}</span>
-      <span class="face back" style="background:radial-gradient(circle at 30% 30%,rgba(255,255,255,.18) 0 18%,transparent 19%) 0 0/46px 46px,${c0};box-shadow:inset 0 0 0 12px ${c0};filter:saturate(.6) brightness(1.25)"></span></div>
+  ov.innerHTML = `<form class="book" id="bookForm" role="dialog" aria-modal="true" aria-label="Fiche du livre ${esc(b.title)}">
+    <div class="bkhead"><h2>Fiche du livre<small>${esc(caseName)}</small></h2><span id="bkTools"></span><button type="button" class="roundx" id="bkX" aria-label="Fermer la fiche">${svg(ICON.x, 16, 1.8)}</button></div>
+    <div class="bkgrid"><div class="bkside" id="bkSide"></div>
+      <div class="bkmain">${field("title", "Titre", "ttl")}
+        <div class="row3">${field("authors", "Auteur(s)", "", 'placeholder="Prénom Nom & Prénom Nom"')}${field("series", "Série", "", 'placeholder="Aucune"')}${field("series_index", "Tome", "", 'inputmode="decimal" placeholder="—"')}</div>
+        <label>Résumé<textarea data-f="description" placeholder="Écrivez ici la quatrième de couverture…" ${ro ? "disabled" : ""}>${esc(d.description)}</textarea></label>
+        <div id="bkRight" style="display:flex;flex-direction:column;gap:14px"></div></div></div>
+    <div class="bkfoot" id="bkFoot"></div>
   </form>`;
+  $("#bkX").onclick = closeBook;
   ov.hidden = false;
   renderBookRight();
   const form = $("#bookForm");
   form.addEventListener("input", (e) => { const k = e.target.dataset.f; if (k) { S.book.draft[k] = e.target.value; S.book.saved = false; e.target.classList.remove("hl"); updateSavedLine(); } });
   form.addEventListener("submit", (e) => { e.preventDefault(); saveBook(); });
-  setTimeout(() => { const f = form.querySelector("input:not([disabled])"); if (f) f.focus({ preventScroll: true }); }, reduceMotion() ? 0 : 1100);
+  setTimeout(() => { const f = form.querySelector("input:not([disabled])"); if (f) f.focus({ preventScroll: true }); }, 60);
 }
 function renderBookRight() {
   const B = S.book, b = S.byId.get(B.id); if (!b) return;
   const ro = !b.pending && !writable();
-  const [c0] = colorsOf(b);
-  const r = $("#bkRight");
-  let h = `<div style="display:flex;align-items:center;justify-content:space-between;gap:10px"><span class="cap">${B.net.open ? "Trouvé en ligne" : "Fiche du livre"}</span>
-    ${ro ? "" : `<button type="button" class="netbtn" id="bkNet">${svg(ICON.globe, 14)}${B.net.open ? "Retour à la fiche" : "Compléter depuis Internet"}</button>`}</div>`;
+  const r = $("#bookForm"), read = b.status === 2 ? "Terminé" : b.status === 1 ? b.percent + " % lus" : "Pas commencé";
+  $("#bkTools").innerHTML = ro ? "" : `<button type="button" class="btn small" id="bkNet">${svg(ICON.globe, 15, 1.7)}${B.net.open ? "Retour à la fiche" : "Compléter depuis Internet"}</button>`;
+  $("#bkSide").innerHTML = `<span class="big">${B.coverPreview ? `<img alt="" src="${B.coverPreview}">` : coverHTML(b)}</span>
+    ${b.format === "Kobo" || !/epub/.test(b.format) ? `<span class="note">${b.format === "Kobo" ? "Couverture d’un achat Kobo : non modifiable." : "Couverture modifiable seulement pour les EPUB."}</span>`
+      : `<button type="button" class="btn small" id="bkCoverBtn" ${ro ? "disabled" : ""}>Changer l’image…</button>${B.coverFile || B.coverOnline ? '<span class="note">Nouvelle couverture : elle sera enregistrée avec la fiche.</span>' : ""}`}
+    <input type="file" id="bkCoverFile" accept="image/jpeg,image/png,image/gif" hidden>
+    <div class="prog"><span class="bar"><i style="width:${b.status === 2 ? 100 : b.percent}%"></i></span><span>${read}</span></div>`;
+  let h = "";
   if (B.net.open) {
-    if (B.net.loading) h += `<div role="status" style="display:flex;align-items:center;gap:10px;padding:18px 4px;font-size:13px;color:#5e5040"><span class="spinner" aria-hidden="true"></span>Recherche dans la BnF et Open Library…</div>`;
+    if (B.net.loading) h += `<div role="status" class="note" style="display:flex;align-items:center;gap:10px;padding:12px 4px"><span class="spinner" aria-hidden="true"></span>Recherche dans la BnF et Open Library…</div>`;
     else if (B.net.error) h += `<p class="note" role="alert">${esc(B.net.error)}</p>`;
     else if (!B.net.cands.length) h += `<p class="note">Aucune édition trouvée. Vérifiez le titre et l’auteur, ou ajoutez l’ISBN puis réessayez.</p>`;
     h += B.net.cands.map((c, i) => `<div class="cand"><span class="th">${c.cover ? `<img alt="" src="/api/online/cover?i=${c.cover}&s=S&t=${encodeURIComponent(TOKEN)}" data-hide-on-error>` : ""}</span>
       <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px"><span class="src">${esc(c.source)}</span><b>${esc(c.title)}</b>
       <span>${esc([c.authors.join(", "), c.publisher, c.year].filter(Boolean).join(" · "))}</span>${c.isbn ? `<span>ISBN ${esc(c.isbn)}</span>` : ""}
-      <span style="color:#5e5040">${esc([c.description ? "Résumé disponible" : "Pas de résumé", c.cover ? "couverture disponible" : null].filter(Boolean).join(" · "))}</span>
-      ${c.link ? `<a href="${esc(c.link)}" target="_blank" rel="noopener" style="color:#7a4a1a;font-size:12px">Voir la notice</a>` : ""}</div>
+      <span>${esc([c.description ? "Résumé disponible" : "Pas de résumé", c.cover ? "couverture disponible" : null].filter(Boolean).join(" · "))}</span>
+      ${c.link ? `<a href="${esc(c.link)}" target="_blank" rel="noopener" >Voir la notice</a>` : ""}</div>
       <button type="button" class="use" data-cand="${i}">Utiliser</button></div>`).join("");
     h += `<p class="note">Seuls le titre, l’auteur et l’ISBN sont envoyés. Les champs remplis apparaissent surlignés : vérifiez-les avant d’enregistrer.</p>`;
   } else {
     const f = (k, l, ph) => `<label>${l}<input data-f="${k}" class="${B.hl[k] ? "hl" : ""}" value="${esc(B.draft[k])}" placeholder="${esc(ph)}" ${ro ? "disabled" : ""}></label>`;
-    const cov = B.coverPreview ? `<img alt="" src="${B.coverPreview}">` : coverHTML(b);
     h += `<div class="row2">${f("publisher", "Éditeur", "Non renseigné")}${f("year", "Publication", "Année")}${f("language", "Langue", "fr")}${f("isbn", "ISBN", "978…")}</div>
-      <div class="coverrow"><span class="th">${cov}</span><div style="display:flex;flex-direction:column;gap:6px;align-items:flex-start">
-        <span class="cap" style="letter-spacing:.08em">Couverture</span>
-        ${b.format === "Kobo" || !/epub/.test(b.format) ? `<span class="note">${b.format === "Kobo" ? "Couverture d’un achat Kobo : non modifiable." : "Couverture modifiable seulement pour les EPUB."}</span>`
-          : `<button type="button" class="netbtn" id="bkCoverBtn" ${ro ? "disabled" : ""}>Changer l’image…</button>${B.coverFile || B.coverOnline ? '<span class="note">Nouvelle couverture : elle sera enregistrée avec la fiche.</span>' : ""}`}
-        <input type="file" id="bkCoverFile" accept="image/jpeg,image/png,image/gif" hidden></div></div>
-      <div><div style="display:flex;justify-content:space-between" class="cap"><span style="letter-spacing:.08em">Progression</span><span style="letter-spacing:0;text-transform:none;font-size:13px;color:#2a2218">${b.status === 2 ? "Terminé" : b.status === 1 ? b.percent + " %" : "Pas commencé"}</span></div>
-        <div style="height:6px;border-radius:3px;background:#e6dcc6;overflow:hidden;margin-top:6px"><div style="height:100%;width:${b.status === 2 ? 100 : b.percent}%;background:${c0}"></div></div></div>
-      <div role="group" aria-label="Collections" style="display:flex;flex-direction:column;gap:8px"><span class="cap" style="letter-spacing:.08em">Collections</span>
-        <div style="display:flex;flex-wrap:wrap;gap:8px">${S.collections.map((c) => `<button type="button" class="chipbtn" data-bkcol="${esc(c.name)}" aria-pressed="${b.collections.includes(c.name)}" ${writable() ? "" : "disabled"}><span class="dot" style="background:${colColor(c.name)}"></span>${esc(c.name)}</button>`).join("") || '<span class="note">Aucune collection.</span>'}</div></div>
-      <span class="note">${esc(b.format === "Kobo" ? "Achat Kobo : seules les informations affichées par la liseuse changent, le fichier protégé reste intact." : ro ? "Kobo en lecture seule : consultation uniquement." : b.pending ? "Livre pas encore importé : les changements vont dans le fichier." : "Les changements vont dans le fichier du livre et dans la base de la Kobo (sauvegarde faite avant).")}</span>`;
+      <div role="group" aria-label="Collections" style="display:flex;flex-direction:column;gap:8px"><span class="cap">Collections</span>
+        <div style="display:flex;flex-wrap:wrap;gap:8px">${S.collections.map((c) => `<button type="button" class="chipbtn" data-bkcol="${esc(c.name)}" aria-pressed="${b.collections.includes(c.name)}" ${writable() ? "" : "disabled"}><span class="dot" style="background:${colColor(c.name)}"></span>${esc(c.name)}</button>`).join("") || '<span class="note">Aucune collection.</span>'}</div></div>`;
   }
-  h += `<div style="margin-top:auto;display:flex;flex-direction:column;gap:10px"><span id="bkSaved" role="status" style="display:flex;align-items:center;gap:8px;font-size:13px;color:#2e6b45;font-weight:600"></span>
-    <div style="display:flex;gap:10px"><button type="button" class="pbtn" id="bkClose">Refermer le livre</button>
-    ${ro ? "" : `<button type="submit" class="pbtn" style="border:0;background:${c0};color:#fff;font-weight:600" ${B.saving ? "disabled" : ""}>${B.saving ? "Enregistrement…" : "Enregistrer"}</button>`}</div></div>
-    <span class="folio" aria-hidden="true">— 2 —</span>`;
-  r.innerHTML = h;
+  $("#bkRight").innerHTML = h;
+  $("#bkFoot").innerHTML = `<span class="note">${esc(b.format === "Kobo" ? "Achat Kobo : seules les informations affichées par la liseuse changent, le fichier protégé reste intact." : ro ? "Kobo en lecture seule : consultation uniquement." : b.pending ? "Livre pas encore importé : les changements vont dans le fichier." : "Les changements vont dans le fichier du livre et dans la base de la Kobo. Une sauvegarde est faite avant.")}</span>
+    <span id="bkSaved" role="status"></span><button type="button" class="btn" id="bkClose">Refermer</button>
+    ${ro ? "" : `<button type="submit" class="btn primary" ${B.saving ? "disabled" : ""}>${B.saving ? "Enregistrement…" : "Enregistrer"}</button>`}`;
   updateSavedLine();
   const net = $("#bkNet"); if (net) net.onclick = toggleNet;
   $("#bkClose").onclick = closeBook;
@@ -746,7 +710,7 @@ async function loadSug() {
 }
 function renderSug() {
   const bar = $("#sugbar");
-  if (!S.device) { bar.hidden = true; return; }
+  if (!S.device) { bar.hidden = true; document.documentElement.style.setProperty("--dock", "0px"); return; }
   bar.hidden = false;
   const B = S.sug, q = sugQuery();
   const basisBtn = (k, l) => `<button type="button" data-sb="${k}" aria-pressed="${B.basis === k}">${l}</button>`;
@@ -757,14 +721,14 @@ function renderSug() {
     if (B.basis === "collection") h += `<label><span class="sr">Collection</span><select id="sugCol" class="btn small">${S.collections.map((c) => `<option ${c.name === q.value ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></label>`;
     if (B.basis === "book") h += `<span class="muted" style="font-style:italic">${focus ? "« " + esc(focus.title) + " »" : "aucun livre sélectionné"}</span>`;
   }
-  h += `<span style="flex:1"></span>`;
+  if (B.open && !S.online) h += `<span class="muted" style="flex:1 1 280px">Activez les fonctions en ligne pour recevoir les suites de vos séries, les mêmes auteurs et les genres de vos collections.</span><button type="button" class="btn small" id="sugEnable">Activer…</button>`;
+  else h += `<span style="flex:1"></span>`;
   if (B.open && S.online) h += `<button type="button" class="switch" id="tickToggle" aria-pressed="${B.ticker}" style="color:var(--ink2);font-size:12.5px"><span class="track" aria-hidden="true"></span>Défilement</button>`;
   h += `<button type="button" class="btn small" id="sugToggle" aria-expanded="${B.open}">${B.open ? "Réduire" : "Afficher"}</button></div>`;
-  if (B.open) {
+  if (B.open && S.online) {
     const auto = B.ticker && B.items.length > 3 && !reduceMotion();
     h += `<div class="sugscroll ${auto ? "auto" : ""}">`;
-    if (!S.online) h += `<p class="muted" style="margin:4px 0 8px">Activez les fonctions en ligne pour recevoir des suggestions (suites de séries, mêmes auteurs, genres de vos collections). <button type="button" class="btn small" id="sugEnable">Activer…</button></p>`;
-    else if (B.status === "pending") h += `<div class="sugtrack" aria-label="Recherche en cours"><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span></div><p class="sugnote">Recherche des suggestions… (les requêtes sont espacées pour respecter Open Library)</p>`;
+    if (B.status === "pending") h += `<div class="sugtrack" aria-label="Recherche en cours"><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span></div><p class="sugnote">Recherche des suggestions… (les requêtes sont espacées pour respecter Open Library)</p>`;
     else if (B.status === "error") h += `<p class="muted" style="margin:4px 0 8px">Suggestions indisponibles : ${esc(B.error)}</p>`;
     else if (!B.items.length) h += `<p class="muted" style="margin:4px 0 8px">${q.basis === "book" && !q.value ? "Sélectionnez un livre pour voir des suggestions à partir de lui." : "Rien à suggérer ici pour l’instant."}</p>`;
     else {
@@ -776,10 +740,12 @@ function renderSug() {
           <button type="button" class="btn small" data-dismiss="${i}" aria-label="Ne plus suggérer ${esc(s.title)}">Pas pour moi</button></div></div></article>`;
       }).join("") + `</div>`;
     }
-    if (S.online) h += `<p class="sugnote">Suggestions par règles simples (séries, auteurs, genres), sans IA, à partir d’Open Library. Seuls des titres, auteurs et genres sont envoyés.</p>`;
+    h += `<p class="sugnote">Suggestions par règles simples (séries, auteurs, genres), sans IA, à partir d’Open Library. Seuls des titres, auteurs et genres sont envoyés.</p>`;
     h += `</div>`;
   }
   bar.innerHTML = h;
+  // La barre de sélection, les transferts et les messages se posent au-dessus d’elle.
+  document.documentElement.style.setProperty("--dock", bar.offsetHeight + "px");
   bar.querySelectorAll("[data-sb]").forEach((btn) => { btn.onclick = () => { B.basis = btn.dataset.sb; store.set("sugBasis", B.basis); loadSug(); renderSug(); }; });
   const sc = $("#sugCol"); if (sc) sc.onchange = () => { B.col = sc.value; loadSug(); };
   const tt = $("#tickToggle"); if (tt) tt.onclick = () => { B.ticker = !B.ticker; store.set("ticker", B.ticker); renderSug(); };
@@ -879,6 +845,7 @@ document.addEventListener("keydown", (e) => {
   if (dlgOpen) return;
   const typing = e.target.matches("input, textarea, select");
   if (e.key === "Escape") {
+    if (!$("#display").hidden) { showDisplay(false); $("#btnDisplay").focus(); return; }
     if (pop) return closePop();
     if (S.book) return closeBook();
     if (S.caseKey) return closeCase();
@@ -892,6 +859,8 @@ document.addEventListener("keydown", (e) => {
   if ((e.key === "Backspace" || e.key === "Delete") && S.sel.size) { e.preventDefault(); deleteSelected(); }
 });
 window.matchMedia("(prefers-reduced-motion: reduce)").addEventListener("change", () => { applyTheme(); renderSug(); });
+
+window.addEventListener("resize", () => { const bar = $("#sugbar"); if (!bar.hidden) document.documentElement.style.setProperty("--dock", bar.offsetHeight + "px"); });
 
 applyTheme();
 refresh();

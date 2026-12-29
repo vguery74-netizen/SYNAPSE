@@ -1,6 +1,6 @@
 //! Kobo Manager dans une fenêtre de SYNAPSE. Le service (KOBO/service.py) vit le temps de la fenêtre.
 //! La page n'a accès à aucune commande de SYNAPSE : elle ne parle qu'à son service, sur 127.0.0.1.
-use std::{io::{BufRead, BufReader}, process::{Child, Command, Stdio}, sync::Mutex};
+use std::{io::{BufRead, BufReader}, process::{Child, Command, Stdio}, sync::{atomic::{AtomicBool, Ordering}, Mutex}, time::Duration};
 use tauri::{webview::NewWindowResponse, AppHandle, Manager, Url, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 
 pub const WINDOW: &str = "kobo";
@@ -37,6 +37,9 @@ fn outside(url: &Url) { if url.scheme() == "https" { let _ = Command::new("/usr/
 
 /// Ouvre la fenêtre, ou la ramène devant. À ne pas appeler depuis le fil principal.
 pub fn open(app: &AppHandle) -> Result<(), String> {
+    // Un clic et un branchement au même moment n'ouvrent qu'une fenêtre, et un seul service.
+    static ONE: Mutex<()> = Mutex::new(());
+    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(w) = app.get_webview_window(WINDOW) {
         let _ = w.unminimize(); let _ = w.show(); let _ = w.set_focus();
         return Ok(());
@@ -61,6 +64,33 @@ pub fn open(app: &AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+/// Réglage « Ouvrir Kobo quand la liseuse est branchée ». Faux tant que les préférences ne sont pas lues.
+pub static ON_PLUG: AtomicBool = AtomicBool::new(false);
+
+/// Les liseuses présentes : seulement des noms de volumes, aucun fichier n'est lu. Même règle que le widget.
+fn readers() -> Vec<String> {
+    let names = std::fs::read_dir("/Volumes").map(|d| d.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect::<Vec<_>>()).unwrap_or_default();
+    names.into_iter().filter(|n| is_reader(n)).collect()
+}
+fn is_reader(name: &str) -> bool { let n = name.to_uppercase(); n.starts_with("KOBO") || n.starts_with("TOLINO") }
+/// Vrai pour une liseuse qui vient d'arriver, pas pour celle qui était déjà là.
+fn arrived(before: &[String], now: &[String]) -> bool { now.iter().any(|n| !before.contains(n)) }
+
+/// Ouvre Kobo Manager quand une liseuse est branchée. `ready` range SYNAPSE une fois la fenêtre ouverte.
+pub fn watch(app: AppHandle, ready: fn(&AppHandle)) {
+    std::thread::spawn(move || {
+        let mut before = readers();
+        loop {
+            std::thread::sleep(Duration::from_secs(2));
+            let now = readers();
+            if arrived(&before, &now) && ON_PLUG.load(Ordering::Relaxed) {
+                match open(&app) { Ok(()) => ready(&app), Err(e) => eprintln!("Kobo : {e}") }
+            }
+            before = now;
+        }
+    });
+}
+
 fn closed(app: &AppHandle) {
     #[cfg(target_os = "macos")]
     let _ = app.set_activation_policy(tauri::ActivationPolicy::Accessory);
@@ -76,6 +106,16 @@ mod tests {
         assert_eq!(port("{\"port\": 8765}\n"), Ok(8765));
         assert_eq!(port("{\"error\": \"non\"}").unwrap_err(), "non");
         for bad in ["", "x", "{}", "{\"port\": 80}", "{\"port\": 99999}"] { assert!(port(bad).is_err()); }
+    }
+    #[test]
+    fn a_reader_is_seen_once_when_it_arrives() {
+        let v = |l: &[&str]| l.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        for yes in ["KOBOeReader", "kobo", "TOLINO", "Tolino 1"] { assert!(is_reader(yes)); }
+        for no in ["Macintosh HD", "Ma KOBO", "USB", ""] { assert!(!is_reader(no)); }
+        assert!(arrived(&v(&[]), &v(&["KOBOeReader"])));
+        assert!(!arrived(&v(&["KOBOeReader"]), &v(&["KOBOeReader"])));
+        assert!(!arrived(&v(&["KOBOeReader"]), &v(&[])));
+        assert!(arrived(&v(&["KOBOeReader"]), &v(&["KOBOeReader", "TOLINO"])));
     }
     #[test]
     fn the_window_stays_home() {

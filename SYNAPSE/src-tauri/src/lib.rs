@@ -65,7 +65,8 @@ fn hide_window(app: AppHandle) { hide(&app) }
 
 /// Applique le raccourci et le démarrage automatique. Rend un message si l'un des deux n'a pas pu l'être.
 #[tauri::command]
-fn apply_preferences(app: AppHandle, shortcut: String, launch_at_login: bool) -> Option<String> {
+fn apply_preferences(app: AppHandle, shortcut: String, launch_at_login: bool, open_kobo_on_plug: bool) -> Option<String> {
+    kobo::ON_PLUG.store(open_kobo_on_plug, std::sync::atomic::Ordering::Relaxed);
     let mut problem = None;
     let keys = app.global_shortcut();
     let _ = keys.unregister_all();
@@ -164,6 +165,7 @@ pub fn run() {
                 .on_menu_event(|app, e| match e.id.as_ref() { "open" => { #[cfg(target_os = "macos")] let _ = app.show(); show(app) } "quit" => app.exit(0), _ => {} })
                 .build(app)?;
             show(app.handle());
+            kobo::watch(app.handle().clone(), hide);
             // Pour les essais automatiques : ouvre Kobo Manager comme le ferait un clic.
             if std::env::var_os("SYNAPSE_ESSAI_KOBO").is_some() {
                 let app = app.handle().clone();
