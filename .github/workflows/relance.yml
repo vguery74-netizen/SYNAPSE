@@ -1,7 +1,7 @@
 # GitHub annule une compilation restée quinze minutes sans Mac disponible. Celle de la branche principale est alors relancée,
 # vingt fois au plus. Une vraie erreur de compilation n'est jamais relancée.
 name: Relance
-on: { workflow_run: { workflows: [SYNAPSE, PRISM], types: [completed], branches: [main] } }
+on: { workflow_run: { workflows: [SYNAPSE, PRISM, Bourse], types: [completed], branches: [main] } }
 permissions: { actions: write }
 jobs:
   relance:

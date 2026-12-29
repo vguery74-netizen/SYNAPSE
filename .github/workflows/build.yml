@@ -8,7 +8,7 @@ on:
   push:
     branches: ["claude/**"]
     # SYNAPSE est un projet à part : il a sa propre vérification.
-    paths-ignore: ["SYNAPSE/**", ".github/workflows/synapse.yml", ".github/workflows/prism.yml", ".github/workflows/relance.yml", "outils/**"]
+    paths-ignore: ["SYNAPSE/**", ".github/workflows/synapse.yml", ".github/workflows/prism.yml", ".github/workflows/bourse.yml", ".github/workflows/relance.yml", "outils/**"]
   workflow_dispatch:
 
 jobs:

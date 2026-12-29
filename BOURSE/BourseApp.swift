@@ -31,7 +31,10 @@ struct BourseView: View {
     @AppStorage(Appearance.hideKey) private var hidesAmounts = false
     @AppStorage(QuoteFeed.dayKey) private var refreshedOn = ""
     @AppStorage(QuoteFeed.automaticKey) private var isAutomatic = true
-    @State private var section: BourseSection? = .summary
+    /// La rubrique ouverte, retrouvée au prochain démarrage.
+    @AppStorage("bourse.section") private var sectionCode = BourseSection.summary.rawValue
+    private var section: BourseSection { BourseSection(rawValue: sectionCode) ?? .summary }
+    private var selection: Binding<BourseSection?> { Binding(get: { section }, set: { if let wanted = $0 { sectionCode = wanted.rawValue } }) }
     /// Le compte regardé ; vide pour tous.
     @State private var accountID = ""
     @State private var feed = QuoteFeed()
@@ -79,7 +82,7 @@ struct BourseView: View {
     }
 
     private var sidebar: some View {
-        List(selection: $section) {
+        List(selection: selection) {
             Section("Patrimoine") { ForEach(BourseSection.wealth) { label($0) } }
             Section("Décider") { ForEach(BourseSection.trading) { label($0) } }
             Section("Données") { ForEach(BourseSection.data) { label($0) } }
@@ -89,8 +92,8 @@ struct BourseView: View {
 
     @ViewBuilder
     private func screen(_ ledger: Ledger, _ analysis: StockAnalysis) -> some View {
-        switch section ?? .summary {
-        case .summary: SummaryScreen(store: store, analysis: analysis, refreshedOn: refreshedOn, onOpen: { section = $0 })
+        switch section {
+        case .summary: SummaryScreen(store: store, analysis: analysis, refreshedOn: refreshedOn, onOpen: { sectionCode = $0.rawValue })
         case .portfolio: PortfolioView(store: store, ledger: ledger, fixedTab: 0, refresher: refresher).id("portfolio")
         case .performance: PerformanceScreen(store: store, analysis: analysis)
         case .allocation: AllocationScreen(store: store, analysis: analysis)
@@ -113,7 +116,7 @@ struct BourseView: View {
         .help("Ne regarder qu'un compte")
     }
 
-    private var isScoped: Bool { (section ?? .summary).isScoped && (store.ledger?.portfolios.count ?? 0) > 1 }
+    private var isScoped: Bool { section.isScoped && (store.ledger?.portfolios.count ?? 0) > 1 }
 
     private func workspace(_ ledger: Ledger) -> some View {
         NavigationSplitView {
@@ -150,7 +153,7 @@ struct BourseView: View {
         }
         .task(id: Key(revision: store.revision, account: accountID)) { recompute() }
         .onReceive(NotificationCenter.default.publisher(for: .prismOpenSection)) { note in
-            if let name = note.object as? String, let wanted = BourseSection(rawValue: name) { section = wanted }
+            if let name = note.object as? String, let wanted = BourseSection(rawValue: name) { sectionCode = wanted.rawValue }
         }
     }
 

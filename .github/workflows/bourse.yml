@@ -1,0 +1,55 @@
+# Fabrique PRISM Bourse (puce Apple), prête à installer, et la range dans les « Releases » du dépôt.
+# Aucune version n'est créée si un test échoue ou si l'app ne relit pas ses données.
+name: Bourse
+on:
+  push:
+    branches: ["main", "claude/bourse-pro"]
+    paths: ["PRISM/**", "BOURSE/**", "PRISM.xcodeproj/**", "PRISMTests/**", "outils/**", ".github/workflows/bourse.yml"]
+  workflow_dispatch:
+permissions: { contents: read }
+# Les numéros commencent à 11 : une version construite dans Xcode porte le numéro 1.
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tests
+        run: |
+          xcodebuild -project PRISM.xcodeproj -scheme PRISM -destination 'platform=macOS' -derivedDataPath /tmp/essais test \
+            -only-testing:PRISMTests CODE_SIGNING_ALLOWED=NO MACOSX_DEPLOYMENT_TARGET=26.0 -quiet
+      - name: Fabrication
+        env: { SIGNATURE_P12: "${{ github.ref == 'refs/heads/main' && secrets.SIGNATURE_P12 || '' }}", SIGNATURE_MDP: "${{ github.ref == 'refs/heads/main' && secrets.SIGNATURE_MDP || '' }}" }
+        run: |
+          xcodebuild -project PRISM.xcodeproj -target BOURSE -sdk macosx -configuration Release build SYMROOT=/tmp/sortie OBJROOT=/tmp/objets \
+            ARCHS=arm64 ONLY_ACTIVE_ARCH=NO MACOSX_DEPLOYMENT_TARGET=26.0 CURRENT_PROJECT_VERSION=$((GITHUB_RUN_NUMBER + 10)) \
+            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= ENABLE_HARDENED_RUNTIME=YES -quiet
+          APP="/tmp/sortie/Release/PRISM Bourse.app"
+          # Les droits que Xcode donne à Bourse, sans celui de la mise au point.
+          codesign -d --entitlements /tmp/droits.plist --xml "$APP"
+          /usr/libexec/PlistBuddy -c "Delete :com.apple.security.get-task-allow" /tmp/droits.plist || true
+          outils/signer.sh "$APP" /tmp/droits.plist
+          codesign --verify --deep --strict "$APP"
+          codesign -d --entitlements /tmp/relus.plist --xml "$APP"; plutil -p /tmp/relus.plist | tee /tmp/droits.txt
+          # L'identifiant et le bac à sable décident de l'endroit où sont les données : ils ne doivent jamais changer.
+          [ "$(plutil -extract CFBundleIdentifier raw "$APP/Contents/Info.plist")" = "MyFrBudget.BOURSE" ]
+          for d in app-sandbox network.client files.user-selected.read-write; do grep -q "com.apple.security.$d" /tmp/droits.txt; done
+          if grep -q get-task-allow /tmp/droits.txt; then echo "Droit de mise au point présent"; exit 1; fi
+          lipo -archs "$APP/Contents/MacOS/PRISM Bourse"
+          ditto -c -k --keepParent "$APP" PRISM-Bourse.zip; ls -l PRISM-Bourse.zip
+      - name: Ouverture avec des données fictives, écran par écran
+        run: mkdir /tmp/installe && ditto -x -k PRISM-Bourse.zip /tmp/installe && outils/essai-bourse.sh "/tmp/installe/PRISM Bourse.app"
+      - uses: actions/upload-artifact@v4
+        with: { name: Bourse, path: PRISM-Bourse.zip, retention-days: 7 }
+  # Le droit d'écrire n'est donné qu'à cette étape, qui n'exécute rien du dépôt.
+  version:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: { contents: write }
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: Bourse }
+      - env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}" }
+        run: gh release create "bourse-$((GITHUB_RUN_NUMBER + 10))" PRISM-Bourse.zip --target "$GITHUB_SHA" --latest=false --title "PRISM Bourse $((GITHUB_RUN_NUMBER + 10))" --notes "App Mac, puce Apple."
