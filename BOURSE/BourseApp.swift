@@ -135,6 +135,14 @@ struct BourseView: View {
                     .help(hidesAmounts ? "Afficher les montants" : "Masquer les montants")
                 }
                 ToolbarItem {
+                    // Portefeuille et Marchés ont déjà ce bouton.
+                    if section != .portfolio, section != .markets {
+                        Button(action: refreshQuotes) { Label("Mettre à jour les cours", systemImage: "arrow.clockwise") }
+                            .disabled(feed.isRunning)
+                            .help("Mettre à jour les cours")
+                    }
+                }
+                ToolbarItem {
                     Button { isPicking = true } label: { Label("Reprendre un fichier de PRISM…", systemImage: "tray.and.arrow.down") }
                         .help("Mettre à jour les versements depuis PRISM")
                 }

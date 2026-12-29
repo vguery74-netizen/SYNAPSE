@@ -272,8 +272,8 @@ nonisolated extension Database {
                 }
                 let orders = trades.filter { $0.ticker == line.holding.ticker && ($0.type == "buy" || $0.type == "sell") }
                 for split in splits[line.holding.ticker] ?? [] where split.price != 1 && !settled.contains(line.holding.ticker + "|" + split.date) && orders.contains(where: { $0.date < split.date }) {
-                    issues.append(DataIssue(kind: .split(date: split.date, ratio: split.price), ticker: line.holding.ticker, title: line.holding.name + " : division d'actions le " + Formats.day(split.date),
-                                            detail: Formats.quantity(split.price) + " titres nouveaux pour un ancien. Les cours d'avant sont déjà ajustés par la source, vos ordres peut-être pas."))
+                    issues.append(DataIssue(kind: .split(date: split.date, ratio: split.price), ticker: line.holding.ticker, title: line.holding.name + " : actions nouvelles le " + Formats.day(split.date),
+                                            detail: Formats.quantity(split.price) + " titres après l'opération pour un avant (division ou attribution gratuite). La source a déjà ajusté les cours d'avant, vos ordres peut-être pas. Si la conversion laisse une fraction de titre, corrigez l'ordre d'après votre relevé."))
                 }
             }
         }

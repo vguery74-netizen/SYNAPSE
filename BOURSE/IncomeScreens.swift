@@ -14,6 +14,7 @@ struct DividendsScreen: View {
     var store: DataStore
     var analysis: StockAnalysis
     @State private var recording: DividendDue?
+    @State private var isRecordingAll = false
 
     private var years: [(String, Double)] {
         var sums: [String: Double] = [:]
@@ -51,7 +52,7 @@ struct DividendsScreen: View {
     }
 
     private var missing: some View {
-        Card(title: "Dividendes à enregistrer") {
+        Card(title: "Dividendes à enregistrer", trailing: { Button("Tout enregistrer…") { isRecordingAll = true }.controlSize(.small) }) {
             Notice(text: "Versés par des titres que vous déteniez au jour du détachement, et absents de vos ordres. Le montant est brut : corrigez-le d'après votre relevé.")
             ForEach(analysis.missingDividends.prefix(40)) { due in
                 HStack(spacing: 10) {
@@ -68,6 +69,13 @@ struct DividendsScreen: View {
             }
             if analysis.missingDividends.count > 40 { Notice(text: "\(analysis.missingDividends.count - 40) autres, plus anciens.") }
         }
+    }
+
+    private func recordAll() {
+        let trades: [Trade] = analysis.missingDividends.map { due in
+            Trade(id: Identifiers.make("tr"), accountID: due.accountID, ticker: due.ticker, type: "div", date: due.date, amount: due.amount)
+        }
+        store.update { database in for trade in trades { database.saveTrade(trade) } }
     }
 
     private var payers: [TickerLine] { analysis.allocation.lines.filter { $0.dividends > 0.004 }.sorted { $0.dividends > $1.dividends } }
@@ -94,6 +102,12 @@ struct DividendsScreen: View {
         }
         .navigationTitle("Dividendes")
         .sheet(item: $recording) { DividendEditor(store: store, due: $0) }
+        .confirmationDialog("Enregistrer \(analysis.missingDividends.count) dividendes ?", isPresented: $isRecordingAll) {
+            Button("Tout enregistrer") { recordAll() }
+            Button("Annuler", role: .cancel) {}
+        } message: {
+            Text("Chacun est enregistré à son montant brut, au jour du détachement. Vos liquidités augmentent d'autant. ⌘Z annule tout.")
+        }
     }
 }
 

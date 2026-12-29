@@ -64,6 +64,12 @@ enum Look {
         return sign + Formats.decimal(rounded) + " %"
     }
 
+    /// Un écart entre deux rendements.
+    static func points(_ value: Double?) -> String {
+        guard value != nil else { return "—" }
+        return percent(value).replacingOccurrences(of: " %", with: " pts")
+    }
+
     static func color(_ value: Double?) -> Color {
         guard let value, abs(value) > 0.00004 else { return .primary }
         return value > 0 ? .green : .red

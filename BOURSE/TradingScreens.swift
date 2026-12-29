@@ -227,10 +227,8 @@ struct PlansScreen: View {
         let choices: [StockChoice] = StockChoice.all(store)
         let plans: [TradePlan] = store.database?.tradePlans ?? []
         ScreenScroll {
-            SpanGrid(spacing: 14) {
-                calculator(choices).gridSpan(7)
-                result.gridSpan(5)
-            }
+            calculator(choices)
+            result
             Card(title: "Vos plans") {
                 if plans.isEmpty { Text("Aucun plan. Écrire l'entrée, le stop et la raison avant d'acheter permet de juger la décision après coup.").foregroundStyle(.secondary) }
                 if let stats = PlanStats(plans) {
@@ -320,7 +318,7 @@ struct ReinforceScreen: View {
                 HStack {
                     Text(line.name).lineLimit(1)
                     Spacer(minLength: 8)
-                    TextField("%", text: binding(line.ticker)).textFieldStyle(.roundedBorder).multilineTextAlignment(.trailing).frame(width: 74)
+                    TextField("0", text: binding(line.ticker)).textFieldStyle(.roundedBorder).multilineTextAlignment(.trailing).frame(width: 74)
                     Text("%").foregroundStyle(.secondary)
                 }
             }
@@ -359,10 +357,8 @@ struct ReinforceScreen: View {
             if analysis.allocation.lines.isEmpty {
                 Card(title: "Aucun titre") { Text("Ajoutez d'abord des titres au portefeuille.").foregroundStyle(.secondary) }
             } else {
-                SpanGrid(spacing: 14) {
-                    weightCard.gridSpan(5)
-                    planCard.gridSpan(7)
-                }
+                weightCard
+                planCard
             }
         }
         .navigationTitle("Placer un versement")

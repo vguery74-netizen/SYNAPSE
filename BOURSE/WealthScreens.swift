@@ -20,7 +20,7 @@ struct SummaryScreen: View {
     private var figures: some View {
         let total: Double = analysis.value + analysis.globals.reduce(0) { $0 + $1.value }
         let yearly: Double? = report.annualized(.all)
-        let gainNote: String = yearly.map { Look.percent($0) + " par an" } ?? "depuis le début"
+        let gainNote: String = (yearly.map { Look.percent($0) + " par an" } ?? "depuis le début") + (analysis.globals.isEmpty ? "" : ", titres suivis")
         let ytd: Double? = report.timeWeighted(.yearToDate)
         return SpanGrid(spacing: 12) {
             KeyFigure(title: "Valeur", value: Formats.euros(total), note: analysis.globals.isEmpty ? "titres et liquidités" : "tous les comptes de placement").gridSpan(3)
@@ -154,7 +154,7 @@ struct PerformanceScreen: View {
             KeyFigure(title: "Rendement", value: Look.percent(total), note: "effet des versements retiré", color: Look.color(total)).gridSpan(3)
             KeyFigure(title: "Par an", value: Look.percent(report.annualized(span)), note: "à partir d'un an d'historique").gridSpan(3)
             KeyFigure(title: indexName, value: Look.percent(comparison?.benchmarkReturn), note: "même durée, dividendes exclus").gridSpan(3)
-            KeyFigure(title: "Écart avec l'indice", value: Look.percent(gap), note: "en points de rendement", color: Look.color(gap)).gridSpan(3)
+            KeyFigure(title: "Écart avec l'indice", value: Look.points(gap), note: "rendement du portefeuille moins celui de l'indice", color: Look.color(gap)).gridSpan(3)
         }
     }
 
@@ -333,8 +333,8 @@ struct AllocationScreen: View {
                 Card(title: "Répartition par " + view.title.lowercased()) {
                     if slices.isEmpty { Text("Aucun titre détenu.").foregroundStyle(.secondary) }
                     ForEach(slices) { ShareRow(name: $0.name, share: $0.share, value: Formats.euros($0.value)) }
-                }.gridSpan(8)
-                concentration.gridSpan(4)
+                }.gridSpan(6)
+                concentration.gridSpan(6)
             }
             if analysis.allocation.held.count > 1 { links }
             if !analysis.allocation.held.isEmpty { labels }
