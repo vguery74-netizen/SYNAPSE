@@ -23,21 +23,19 @@ func finish(_ answer: [String: Any]) -> Never {
 let arguments = CommandLine.arguments
 let asks = arguments.contains("--demander")
 
-/// Le texte d'un PDF tel qu'on le lit : PDFKit peut couper une ligne en morceaux, on les remet côte à côte d'après leur place sur la page.
+/// Le texte d'un PDF tel qu'on le lit. L'ordre de PDFKit mélange les colonnes : chaque mot est replacé d'après sa position sur la page.
 func ticket(_ path: String) -> [String: Any] {
     guard let document = PDFDocument(url: URL(fileURLWithPath: path)), document.pageCount <= 20 else { return ["state": "error"] }
     var lines: [String] = []
     for index in 0..<document.pageCount {
-        guard let page = document.page(at: index), let text = page.string as NSString? else { continue }
-        var rows: [(box: CGRect, parts: [(x: CGFloat, text: String)])] = [], place = 0
-        while place < text.length, rows.count < 5000 {
-            let range = text.lineRange(for: NSRange(location: place, length: 0)); place = NSMaxRange(range)
-            let part = text.substring(with: range).trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !part.isEmpty, let box = page.selection(for: range)?.bounds(for: page) else { continue }
-            if let row = rows.lastIndex(where: { abs($0.box.midY - box.midY) < min($0.box.height, box.height) * 0.45 }) { rows[row].parts.append((box.minX, part)) }
-            else { rows.append((box, [(box.minX, part)])) }
+        guard let page = document.page(at: index), let text = page.string else { continue }
+        var rows: [(box: CGRect, words: [(x: CGFloat, text: Substring)])] = []
+        for word in text.split(whereSeparator: \.isWhitespace).prefix(8000) {
+            guard let box = page.selection(for: NSRange(word.startIndex..<word.endIndex, in: text))?.bounds(for: page), box.height > 0 else { continue }
+            if let row = rows.lastIndex(where: { abs($0.box.midY - box.midY) < min($0.box.height, box.height) * 0.45 }) { rows[row].words.append((box.minX, word)) }
+            else { rows.append((box, [(box.minX, word)])) }
         }
-        for row in rows.sorted(by: { $0.box.midY > $1.box.midY }) { lines.append(row.parts.sorted { $0.x < $1.x }.map(\.text).joined(separator: " ")) }
+        for row in rows.sorted(by: { $0.box.midY > $1.box.midY }) { lines.append(row.words.sorted { $0.x < $1.x }.map(\.text).joined(separator: " ")) }
     }
     return ["state": "ok", "text": lines.joined(separator: "\n")]
 }

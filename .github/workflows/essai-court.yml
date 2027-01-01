@@ -1,0 +1,11 @@
+name: Essai court
+on: { push: { branches: ["claude/courses"], paths: [".github/workflows/essai-court.yml"] } }
+permissions: { contents: read }
+jobs:
+  lire:
+    runs-on: macos-26
+    timeout-minutes: 10
+    defaults: { run: { working-directory: SYNAPSE } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm run mac && src-tauri/binaries/synapse-mac-aarch64-apple-darwin ticket essais/courses/ticket.pdf | python3 -c 'import json,sys; print(json.load(sys.stdin)["text"])'
