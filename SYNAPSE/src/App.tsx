@@ -8,6 +8,7 @@ import { BudgetCard } from "./BudgetCard";
 import { Modal } from "./Modal";
 import { TextPanel } from "./TextPanel";
 import { AdminPanel, type AdminTab } from "./AdminPanel";
+import { CoursesPanel } from "./CoursesPanel";
 import { UpdateRow } from "./UpdateRow";
 import { brief } from "./brief";
 import { Desktop, useDesk, WidgetsPanel } from "./widgets";
@@ -24,7 +25,9 @@ function chime(step = 0) {
   } catch { /* pas de son disponible */ }
 }
 
-type Panel = null | { kind: "tool"; tool: Tool | null } | { kind: "routine"; routine: Routine | null } | { kind: "text"; text: string } | { kind: "settings" } | { kind: "widgets" } | { kind: "admin"; tab: AdminTab };
+type Panel = null | { kind: "tool"; tool: Tool | null } | { kind: "routine"; routine: Routine | null } | { kind: "text"; text: string } | { kind: "settings" } | { kind: "widgets" } | { kind: "admin"; tab: AdminTab } | { kind: "courses" };
+/** Courses est un écran de SYNAPSE, pas une app à lancer. */
+const inside = (t: Tool) => t.type === "module" && t.target === "courses";
 
 export function App({ initial, notice }: { initial: Config; notice: string | null }) {
   const [config, setConfig] = useState(initial);
@@ -78,6 +81,7 @@ export function App({ initial, notice }: { initial: Config; notice: string | nul
     const l = lobe(tool.lobeId);
     brain.current?.shock(tool.lobeId); if (config.preferences.soundEnabled) chime();
     closeSearch();
+    if (inside(tool)) { setPanel({ kind: "courses" }); return; }
     try { await launchTool(tool); say(isMac ? `${tool.name} est lancé` : `Aperçu : ${tool.name} s'ouvrirait ici`, l.color); await leave(); }
     catch (e) { say(String(e), "#F43F5E"); }
   }, [config, lobe, closeSearch, say, leave]);
@@ -94,6 +98,7 @@ export function App({ initial, notice }: { initial: Config; notice: string | nul
       await wait(380);
     }
     busy.current = false;
+    if (tools.some(inside)) { if (failed.length) say(`${r.name} : ${failed.join(", ")} introuvable`, "#F43F5E"); setPanel({ kind: "courses" }); return; }
     if (r.widgets.length) { if (failed.length) say(`${r.name} : ${failed.join(", ")} introuvable`, "#F43F5E"); return; }
     say(failed.length ? `${r.name} : ${failed.join(", ")} introuvable` : isMac ? `${r.name} est prêt` : `Aperçu : ${tools.map((t) => t.name).join(", ")}`, failed.length ? "#F43F5E" : "#e8edf6");
     if (!failed.length) await leave();
@@ -215,6 +220,7 @@ export function App({ initial, notice }: { initial: Config; notice: string | nul
         submit={(r) => { const known = config.routines.some((x) => x.id === r.id); save({ ...config, routines: known ? config.routines.map((x) => (x.id === r.id ? r : x)) : [...config.routines, r] }); setPanel(null); say(known ? `${r.name} est modifiée` : `${r.name} est ajoutée`); }} />}
       {panel?.kind === "text" && <TextPanel initial={panel.text} close={() => setPanel(null)} busy={setThinking} />}
       {panel?.kind === "admin" && <AdminPanel data={desk.data.admin} tab={panel.tab} close={() => setPanel(null)} reload={desk.admin} say={say} />}
+      {panel?.kind === "courses" && <CoursesPanel close={() => setPanel(null)} say={say} />}
       {panel?.kind === "widgets" && <WidgetsPanel config={config} reload={(id) => void desk.load(id, { force: true })} place={() => { setPanel(null); closeSearch(); setFocus(null); setZen(false); setMode("hud"); setEditing(true); }} close={() => setPanel(null)} change={(p) => save({ ...config, ...p })} />}
       {panel?.kind === "settings" && <SettingsPanel config={config} widgets={() => setPanel({ kind: "widgets" })} close={() => setPanel(null)} change={(p) => { const next = { ...config, preferences: { ...config.preferences, ...p } }; save(next); void applySystem(next.preferences).then((m) => m && say(m, "#F59E0B")); }} />}
     </main>

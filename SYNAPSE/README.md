@@ -32,7 +32,7 @@ Réglages : `~/Library/Application Support/Synapse/config.json`, lisible par vou
 
 - L'interface ne transmet qu'un identifiant d'outil. La cible est relue dans `config.json` et contrôlée côté Mac.
 - Aucune ligne de commande libre : apps et adresses passent par `open`, les scripts sont des fichiers existants.
-- Adresses limitées à `http` et `https`. Aucune connexion réseau faite par SYNAPSE.
+- Adresses limitées à `http` et `https`. Connexions réseau : actualités, suivi La Poste, mises à jour et fenêtre Courses U, rien d'autre.
 - L'IA est celle d'Apple, sur le Mac (macOS 26, Apple Intelligence activé). Elle ne reçoit que le texte collé, 5 000 caractères au plus ; ni texte ni réponse ne sont gardés.
 - Au survol de Budget, SYNAPSE lit les données de PRISM, sans jamais les modifier ni les copier, et n'en garde que le coup d'œil affiché. Il n'y a pas de verrouillage : choix de l'utilisateur, seul à utiliser ce Mac. Aucune autre donnée d'outil n'est lue.
 - Ne jamais mettre de mot de passe ou de clé dans `config.json`.
@@ -90,3 +90,13 @@ Réglages : `~/Library/Application Support/Synapse/config.json`, lisible par vou
 - Kobo Manager (`KOBO/`) s'ouvre dans sa propre fenêtre. Son moteur et ses règles d'écriture sont ceux de la version 2.0 ; sauvegardes et réglages restent dans `~/Library/Application Support/Kobo Manager`.
 - `synapse-kobo` est fabriqué avec PyInstaller, figé par empreintes. Il écoute sur 127.0.0.1 le temps de la fenêtre, avec un jeton par lancement, et finit l'écriture en cours avant de s'arrêter.
 - Le widget lit la base sans rien y écrire. Ouvrir Kobo Manager peut en revanche réappliquer des collections en attente, après sauvegarde.
+
+## Courses
+
+- `src-tauri/src/courses.rs`, `src/courses.ts`, `src/CoursesPanel.tsx`. Les tickets de caisse de Courses U et le prix de chaque article, par des règles fixes, sans IA.
+- La fenêtre Courses U affiche le site. L'utilisateur s'y connecte et télécharge lui-même ses tickets ; SYNAPSE n'y clique sur rien et ne lit pas le mot de passe. Chaque PDF téléchargé est lu, puis ajouté au sous-dossier « Courses » du dossier des factures. « Me déconnecter du site » efface les cookies, gardés à part.
+- Un ticket est reconnu par son numéro de caisse : le même ne compte jamais deux fois. Un PDF déposé à la main dans le sous-dossier est lu aussi.
+- La somme des lignes est comparée au total ; un écart est signalé.
+- La contenance vient du libellé (`500G`, `6X25CL`, `X6`), corrigeable par l'utilisateur. Le prix suivi est celui du rayon, avant remise.
+- `courses.json`, lisible par l'utilisateur seul, non chiffré par SYNAPSE : articles, montants, dates et corrections. Ni numéro de carte, ni solde, ni moyen de paiement.
+- Mise en forme des articles au poids et des remises : supposée, aucun exemple réel à ce jour.

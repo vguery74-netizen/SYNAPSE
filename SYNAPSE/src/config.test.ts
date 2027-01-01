@@ -14,9 +14,9 @@ describe("config.json", () => {
   it("écarte un outil invalide et garde les autres", () => {
     const ok = DEFAULT_CONFIG.tools[0];
     const c = readConfig({ version: 2, tools: [ok, ok, { ...ok, id: "b", type: "url", target: "javascript:alert(1)" }, { ...ok, id: "c", lobeId: "zzz" }], routines: [{ id: "r", name: "R", toolIds: [ok.id, "absent"] }] });
-    expect(c.tools.map((x) => x.id)).toEqual([ok.id, "kobo"]); expect(c.routines.find((r) => r.id === "r")?.toolIds).toEqual([ok.id]);
+    expect(c.tools.map((x) => x.id)).toEqual([ok.id, "kobo", "courses"]); expect(c.routines.find((r) => r.id === "r")?.toolIds).toEqual([ok.id]);
   });
-  it("n'installe que Budget, Bourse et Kobo, et la routine Matin", () => { expect(DEFAULT_CONFIG.tools.map((x) => x.name)).toEqual(["Budget", "Bourse", "Kobo"]); expect(DEFAULT_CONFIG.routines.map((r) => r.name)).toEqual(["Matin"]); });
+  it("n'installe que Budget, Bourse, Kobo et Courses, et la routine Matin", () => { expect(DEFAULT_CONFIG.tools.map((x) => x.name)).toEqual(["Budget", "Bourse", "Kobo", "Courses"]); expect(DEFAULT_CONFIG.routines.map((r) => r.name)).toEqual(["Matin"]); });
   it("ajoute les widgets et Matin une seule fois, sans toucher au reste", () => {
     const mine = { id: "r", name: "R", toolIds: ["budget"] }, first = readConfig({ version: 2, tools: DEFAULT_CONFIG.tools, routines: [mine] });
     expect(first.routines.map((r) => r.id)).toEqual(["matin", "r"]); expect(first.widgets).toHaveLength(9);
@@ -25,9 +25,13 @@ describe("config.json", () => {
   });
   it("ajoute Kobo une seule fois, sans remettre un widget retiré", () => {
     const before = { ...DEFAULT_CONFIG, version: 3, tools: DEFAULT_CONFIG.tools.slice(0, 2), widgets: ["agenda"] }, after = readConfig(before);
-    expect(after.tools.at(-1)).toMatchObject({ id: "kobo", type: "module" }); expect(after.widgets).toEqual(["agenda", "colis", "admin", "kobo"]);
+    expect(after.tools.at(-2)).toMatchObject({ id: "kobo", type: "module" }); expect(after.widgets).toEqual(["agenda", "colis", "admin", "kobo"]);
     expect(readConfig({ ...after, tools: after.tools.slice(0, 2), widgets: [] })).toMatchObject({ widgets: [], tools: [{ id: "budget" }, { id: "bourse" }] });
     expect(targetProblem("module", "autre")).not.toBeNull();
+  });
+  it("ajoute Courses une seule fois", () => {
+    const after = readConfig({ ...DEFAULT_CONFIG, version: 6, tools: DEFAULT_CONFIG.tools.slice(0, 3) }); expect(after.tools).toEqual(DEFAULT_CONFIG.tools);
+    expect(readConfig({ ...after, tools: after.tools.slice(0, 3) }).tools).toHaveLength(3); expect(targetProblem("module", "courses")).toBeNull();
   });
   it("ajoute Colis et Administratif une seule fois à une installation d'avant", () => {
     const after = readConfig({ ...DEFAULT_CONFIG, version: 4, widgets: ["mail", "kobo"] }); expect(after.widgets).toEqual(["mail", "colis", "admin", "kobo"]);
@@ -40,14 +44,14 @@ describe("config.json", () => {
     expect(f[0].url).toBe("https://a.fr/rss"); expect(f[1].url).toBe(DEFAULT_CONFIG.feeds[1].url);
   });
   it("retire une seule fois ce que la version 0.1 avait ajouté d'office", () => {
-    const tools = [...SAMPLE.tools, { ...SAMPLE.tools[3], id: "slack", name: "Slack", target: "Slack" }, { ...SAMPLE.tools[3], id: "mail", target: "https://mon-courrier.example" }, ...many(1)];
+    const tools = [...SAMPLE.tools, { ...SAMPLE.tools.at(-1)!, id: "slack", name: "Slack", target: "Slack" }, { ...SAMPLE.tools.at(-1)!, id: "mail", target: "https://mon-courrier.example" }, ...many(1)];
     const routines = [{ id: "morning", name: "Matin", toolIds: ["mail", "budget"] }, { id: "soir", name: "Soir", toolIds: ["budget", "slack"] }];
     const c = readConfig({ tools, routines });
-    expect(c.tools.map((x) => x.id)).toEqual(["budget", "bourse", "kobo", "mail", ...many(1).map((x) => x.id)]);
+    expect(c.tools.map((x) => x.id)).toEqual(["budget", "bourse", "kobo", "courses", "mail", ...many(1).map((x) => x.id)]);
     expect(c.routines.map((x) => [x.id, x.toolIds])).toEqual([["matin", []], ["soir", ["budget"]]]);
-    expect(readConfig({ ...c, tools: [...c.tools, SAMPLE.tools[3]] }).tools.at(-1)?.id).toBe("claude");
+    expect(readConfig({ ...c, tools: [...c.tools, SAMPLE.tools.at(-1)!] }).tools.at(-1)?.id).toBe("claude");
   });
-  it("accepte de n'avoir aucun outil", () => expect(readConfig({ version: 4, tools: [] }).tools).toEqual([]));
+  it("accepte de n'avoir aucun outil", () => expect(readConfig({ version: 7, tools: [] }).tools).toEqual([]));
 });
 describe("résumé d'une routine", () => {
   const at = (h: number) => new Date(2026, 11, 28, h).getTime() / 1000, event = (h: number, tomorrow = false) => ({ title: "x", start: at(h), end: at(h + 1), allDay: false, tomorrow, color: "#fff" });

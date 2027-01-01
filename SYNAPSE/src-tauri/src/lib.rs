@@ -2,6 +2,7 @@
 mod admin;
 mod budget;
 mod colis;
+mod courses;
 mod ia;
 mod identite;
 mod kobo;
@@ -38,6 +39,8 @@ fn launch(app: AppHandle, id: String) -> Result<(), String> {
     let text = store::load(&config_path(&app)?)?.0.ok_or("Aucun outil enregistré")?;
     let tool = store::find(&text, &id)?;
     if tool.kind == store::Kind::Module && tool.target == "kobo" { return kobo::open(&app); }
+    // Courses est un écran de SYNAPSE : l'interface l'affiche elle-même.
+    if tool.kind == store::Kind::Module && tool.target == "courses" { return Ok(()); }
     let plan = store::plan(&tool, &app.path().home_dir().map_err(|e| e.to_string())?)?;
     let mut cmd = Command::new(plan.program);
     cmd.args(&plan.args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
@@ -116,6 +119,17 @@ fn set_above(app: &AppHandle, above: bool) {
     let _ = (app, above);
 }
 
+/// Une icône dans le Dock tant qu'au moins une vraie fenêtre est ouverte. Chaque ouverture a sa fermeture.
+fn in_dock(app: &AppHandle, opened: bool) {
+    use std::sync::atomic::{AtomicIsize, Ordering};
+    static WINDOWS: AtomicIsize = AtomicIsize::new(0);
+    let left = if opened { WINDOWS.fetch_add(1, Ordering::SeqCst) + 1 } else { WINDOWS.fetch_sub(1, Ordering::SeqCst) - 1 };
+    #[cfg(target_os = "macos")]
+    let _ = app.set_activation_policy(if left > 0 { tauri::ActivationPolicy::Regular } else { tauri::ActivationPolicy::Accessory });
+    #[cfg(not(target_os = "macos"))]
+    let _ = (app, left);
+}
+
 fn show(app: &AppHandle) {
     let Some(w) = app.get_webview_window("main") else { return };
     // Couvre l'écran où se trouve le curseur.
@@ -129,8 +143,8 @@ fn show(app: &AppHandle) {
 }
 fn hide(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") { let _ = w.hide(); }
-    // Rend la main à l'app précédente. Si Kobo Manager est ouvert, c'est lui qui passe devant.
-    if let Some(w) = app.get_webview_window(kobo::WINDOW) { let _ = w.set_focus(); return; }
+    // Rend la main à l'app précédente. Si Courses U ou Kobo Manager est ouvert, c'est lui qui passe devant.
+    if let Some(w) = [courses::WINDOW, kobo::WINDOW].iter().find_map(|n| app.get_webview_window(n)) { let _ = w.set_focus(); return; }
     #[cfg(target_os = "macos")]
     let _ = app.hide();
 }
@@ -146,6 +160,7 @@ pub fn run() {
         .plugin(tauri_plugin_global_shortcut::Builder::new().with_handler(|app, _, e| if e.state == ShortcutState::Pressed { toggle(app) }).build())
         .invoke_handler(tauri::generate_handler![load_config, save_config, launch, hide_window, trial, trace, apply_preferences, ia::ai_run, ia::ai_stop, ia::copy_text, budget::budget_glance, budget::stock_glance,
             admin::admin_state, admin::admin_glance, admin::admin_save, admin::admin_folder, admin::admin_keep, admin::admin_ignore, admin::admin_attach, admin::admin_open, admin::admin_mail, admin::admin_prism,
+            courses::courses_state, courses::courses_add, courses::courses_fix, courses::courses_hide, courses::courses_show, courses::courses_site, courses::courses_logout,
             identite::identity_status, identite::identity_create,
             colis::colis_glance, colis::colis_done, colis::colis_open, colis::colis_key, colis::colis_has_key, colis::colis_forget,
             widgets::kobo_glance, widgets::agenda_glance, widgets::mail_glance, widgets::home_scenes, widgets::home_run, widgets::news, widgets::open_article, widgets::open_mail, widgets::open_widget,
@@ -170,6 +185,11 @@ pub fn run() {
             if std::env::var_os("SYNAPSE_ESSAI_KOBO").is_some() {
                 let app = app.handle().clone();
                 std::thread::spawn(move || { std::thread::sleep(std::time::Duration::from_secs(3)); if let Err(e) = kobo::open(&app) { eprintln!("{e}"); } hide(&app); });
+            }
+            // De même, ouvre la fenêtre Courses U, sur une page locale.
+            if std::env::var_os("SYNAPSE_ESSAI_COURSES").is_some() {
+                let app = app.handle().clone();
+                std::thread::spawn(move || { std::thread::sleep(std::time::Duration::from_secs(3)); if let Err(e) = courses::courses_site(app) { eprintln!("COURSES {e}"); } });
             }
             // De même, met PRISM à jour comme le bouton des paramètres.
             if std::env::var_os("SYNAPSE_ESSAI_PRISM").is_some() {

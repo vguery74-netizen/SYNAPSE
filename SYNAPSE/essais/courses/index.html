@@ -1,0 +1,7 @@
+<!doctype html><meta charset="utf-8"><title>Essai</title><h1>Page d'essai : le ticket est fabriqué puis téléchargé, comme sur le site</h1>
+<script>
+// Deux téléchargements du même ticket : un seul doit être rangé. Puis un fichier qui n'en est pas un.
+const give = (blob, name) => { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); };
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+(async () => { const pdf = await (await fetch("ticket.pdf")).blob(); await wait(2000); give(pdf, "Ticket.pdf"); await wait(4000); give(pdf, "Ticket.pdf"); await wait(4000); give(new Blob(["non"], { type: "application/pdf" }), "Autre.pdf"); })();
+</script>

@@ -122,7 +122,7 @@ fn iso(at: i64) -> String {
 }
 
 /// Ajoute un fichier. Un contenu déjà présent n'est pas dupliqué ; un nom déjà pris reçoit un numéro. Rend le nom retenu.
-fn store_file(folder: &Path, name: &str, bytes: &[u8]) -> Result<String, String> {
+pub(crate) fn store_file(folder: &Path, name: &str, bytes: &[u8]) -> Result<String, String> {
     let refused = |e: std::io::Error| if e.kind() == std::io::ErrorKind::PermissionDenied { "macOS refuse l'accès au dossier. Autorisez SYNAPSE dans Réglages Système, Confidentialité et sécurité, Fichiers et dossiers.".to_string() } else { format!("Le fichier n'a pas pu être rangé : {e}") };
     for entry in fs::read_dir(folder).map_err(refused)?.flatten() {
         if entry.metadata().is_ok_and(|m| m.is_file() && m.len() == bytes.len() as u64) && fs::read(entry.path()).is_ok_and(|b| b == bytes) { return Ok(entry.file_name().to_string_lossy().into_owned()); }
@@ -246,13 +246,19 @@ pub fn admin_save(app: AppHandle, contracts: Vec<Contract>, duties: Vec<Duty>, i
     change(&path(&app)?, |s| { s.contracts = contracts; s.duties = duties; if imported { s.imported.get_or_insert(now()); } })
 }
 
+/// Le dossier des factures, s'il est choisi.
+pub(crate) fn folder(app: &AppHandle) -> Option<PathBuf> { load(&path(app).ok()?).folder.map(PathBuf::from) }
+/// « 2026-12-30 » devient « 30/12/2026 ».
+pub(crate) fn iso_day(iso: &str) -> String { iso.split('-').rev().collect::<Vec<_>>().join("/") }
+
 /// Ouvre le choix d'un dossier ou d'un fichier, devant SYNAPSE. Rien si l'utilisateur annule.
-fn choose(app: &AppHandle, script: &str) -> Option<PathBuf> {
+fn choose(app: &AppHandle, script: &str) -> Option<PathBuf> { read_choice(app, script).map(PathBuf::from) }
+pub(crate) fn read_choice(app: &AppHandle, script: &str) -> Option<String> {
     crate::set_above(app, false);
     let out = Command::new("/usr/bin/osascript").args(["-e", "activate", "-e", script]).stdin(Stdio::null()).stderr(Stdio::null()).output();
     crate::set_above(app, true); crate::show(app);
     let text = out.ok().filter(|o| o.status.success()).map(|o| String::from_utf8_lossy(&o.stdout).trim_end_matches('\n').to_string())?;
-    (!text.is_empty()).then(|| PathBuf::from(text))
+    (!text.is_empty()).then_some(text)
 }
 
 #[tauri::command(async)]

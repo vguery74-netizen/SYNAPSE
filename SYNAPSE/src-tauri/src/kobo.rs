@@ -48,8 +48,7 @@ pub fn open(app: &AppHandle) -> Result<(), String> {
     let port = service.start()?;
     let url = Url::parse(&format!("http://127.0.0.1:{port}/")).map_err(|e| e.to_string())?;
     // Une vraie fenêtre d'app, avec son icône dans le Dock tant qu'elle est ouverte.
-    #[cfg(target_os = "macos")]
-    let _ = app.set_activation_policy(tauri::ActivationPolicy::Regular);
+    crate::in_dock(app, true);
     // Jamais plus grande que l'écran, Dock et barre des menus compris.
     let (width, height) = app.primary_monitor().ok().flatten().map(|m| m.size().to_logical::<f64>(m.scale_factor())).map_or((1280.0, 820.0), |s| ((s.width * 0.92).min(1280.0), (s.height * 0.82).min(860.0)));
     let window = WebviewWindowBuilder::new(app, WINDOW, WebviewUrl::External(url)).title("Kobo Manager").inner_size(width, height).min_inner_size(760.0, 520.0).center()
@@ -92,8 +91,7 @@ pub fn watch(app: AppHandle, ready: fn(&AppHandle)) {
 }
 
 fn closed(app: &AppHandle) {
-    #[cfg(target_os = "macos")]
-    let _ = app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+    crate::in_dock(app, false);
     let app = app.clone();
     std::thread::spawn(move || app.state::<Service>().stop());
 }

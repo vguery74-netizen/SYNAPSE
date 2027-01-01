@@ -146,6 +146,24 @@ jobs:
           sleep 12; hdiutil attach -quiet /tmp/liseuse.dmg; sleep 10
           if pgrep -x synapse-kobo; then echo "Ouverte malgré le réglage coupé"; exit 1; fi
           kill -9 $PID; hdiutil detach -quiet -force /Volumes/KOBOeReader; rm "$CONF"
+      - name: Courses
+        run: |
+          # Un ticket inventé : lu par le module Mac, puis téléchargé dans la vraie fenêtre depuis une page locale.
+          APP="$PWD/src-tauri/target/release/bundle/macos/SYNAPSE.app/Contents/MacOS"; S="$HOME/Library/Application Support/Synapse"
+          "$APP/synapse-mac" ticket "$PWD/essais/courses/ticket.pdf" | python3 -c 'import json,sys; print(json.load(sys.stdin)["text"])'
+          mkdir -p "$S" /tmp/factures; [ ! -e "$S/administratif.json" ] || mv "$S/administratif.json" /tmp/admin.json
+          echo '{"folder":"/tmp/factures"}' > "$S/administratif.json"
+          python3 -m http.server 8765 --bind 127.0.0.1 --directory essais/courses > /dev/null 2>&1 & WEB=$!
+          SYNAPSE_ESSAI_COURSES=http://127.0.0.1:8765/ "$APP/synapse" > /tmp/c.log 2>&1 & PID=$!
+          sleep 28; cat /tmp/c.log; ls -l /tmp/factures/Courses "$S"
+          screencapture -x /tmp/courses.png; sips -s format jpeg -s formatOptions 45 -Z 1000 /tmp/courses.png --out /tmp/courses.jpg >/dev/null
+          base64 -i /tmp/courses.jpg | tr -d '\n' | fold -w 900 | sed 's/^/COURSESVUE /'; echo
+          kill $PID $WEB
+          python3 -c 'import json,sys; t=json.load(open(sys.argv[1]))["tickets"]; assert len(t)==1 and t[0]["gap"]==0 and len(t[0]["lines"])==6 and [l["unit"] for l in t[0]["lines"]]==[69,150,505,195,183,340], t' "$S/courses.json"
+          [ "$(ls /tmp/factures/Courses)" = "2027-01-05 Courses U 18,56 EUR.pdf" ]
+          grep -q "COURSES Ticket du 05/01/2027 rangé" /tmp/c.log; grep -q "déjà rangé" /tmp/c.log; grep -q "n'est pas un ticket" /tmp/c.log
+          ! ls "$S" | grep '^ticket-'
+          rm "$S/courses.json" "$S/administratif.json"; [ ! -e /tmp/admin.json ] || mv /tmp/admin.json "$S/administratif.json"
       - name: Mise à jour de PRISM
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |

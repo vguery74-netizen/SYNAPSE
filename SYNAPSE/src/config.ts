@@ -21,7 +21,7 @@ export type WidgetId = "agenda" | "mail" | "maison" | "budget" | "bourse" | "act
 /** Une routine met des widgets en avant, ouvre des outils, ou les deux. */
 export interface Routine { id: string; name: string; icon: string; toolIds: string[]; widgets: WidgetId[] }
 export interface Feed { id: string; name: string; url: string }
-export interface Config { version: 6; preferences: Preferences; lobes: Lobe[]; tools: Tool[]; routines: Routine[]; widgets: WidgetId[]; layout: Slot[]; feeds: Feed[] }
+export interface Config { version: 7; preferences: Preferences; lobes: Lobe[]; tools: Tool[]; routines: Routine[]; widgets: WidgetId[]; layout: Slot[]; feeds: Feed[] }
 
 /** Les widgets demandés par l'utilisateur, et l'app qu'ils ouvrent. */
 export const WIDGETS: { id: WidgetId; name: string; app: string }[] = [
@@ -40,7 +40,7 @@ const t = (id: string, name: string, lobeId: LobeId, type: ToolType, target: str
   ({ id, name, lobeId, type, target, icon });
 
 export const DEFAULT_CONFIG: Config = {
-  version: 6,
+  version: 7,
   preferences: { defaultMode: "hud", globalShortcut: "Alt+Space", launchAtLogin: true, openKoboOnPlug: true, soundEnabled: true, hideAfterLaunch: true },
   // Angles en degrés, depuis l'est, dans le sens des aiguilles d'une montre (y vers le bas).
   lobes: [
@@ -55,6 +55,7 @@ export const DEFAULT_CONFIG: Config = {
     t("budget", "Budget", "knowledge", "app", "PRISM", "wallet"),
     t("bourse", "Bourse", "knowledge", "app", "PRISM Bourse", "chart-candlestick"),
     t("kobo", "Kobo", "knowledge", "module", "kobo", "book-open"),
+    t("courses", "Courses", "knowledge", "module", "courses", "shopping-basket"),
   ],
   // La seule routine validée (28 décembre 2026).
   routines: [{ id: "matin", name: "Matin", icon: "sunrise", toolIds: [], widgets: ["agenda", "mail", "budget", "actus"] }],
@@ -91,7 +92,7 @@ export function targetProblem(type: ToolType, target: string): string | null {
     } catch { /* adresse illisible : message ci-dessous */ }
     return "L'adresse doit commencer par https:// ou http://.";
   }
-  if (type === "module") return v === "kobo" ? null : "Cet outil n'existe pas dans SYNAPSE.";
+  if (type === "module") return v === "kobo" || v === "courses" ? null : "Cet outil n'existe pas dans SYNAPSE.";
   if (type === "script") {
     if (!/^(\/|~\/)/.test(v)) return "Indiquez le chemin complet du fichier, par exemple ~/Scripts/matin.sh.";
     return /\.(sh|zsh|command|scpt|applescript)$/i.test(v) ? null : "Le fichier doit être un script .sh, .zsh, .command, .scpt ou .applescript.";
@@ -125,6 +126,8 @@ export function readConfig(raw: unknown): Config {
   // Kobo rejoint une seule fois une installation d'avant la version 4.
   const kobo = base.tools.find((x) => x.id === "kobo")!;
   if (Array.isArray(r.tools) && version < 4 && !seen.has("kobo")) tools.push(kobo);
+  // De même pour Courses, avant la version 7.
+  if (Array.isArray(r.tools) && version < 7 && !seen.has("courses")) tools.push(base.tools.find((x) => x.id === "courses")!);
   const ids = new Set(tools.map((x) => x.id));
   const widgetIds = (v: unknown): WidgetId[] => (Array.isArray(v) ? WIDGETS.map((w) => w.id).filter((w) => v.includes(w)) : []);
   const kept = (Array.isArray(r.routines) ? r.routines.map(rec) : base.routines.map(rec)).flatMap((x): Routine[] => {
@@ -139,7 +142,7 @@ export function readConfig(raw: unknown): Config {
   const savedFeeds = Array.isArray(r.feeds) ? r.feeds.map(rec) : [];
   const feeds = base.feeds.map((f) => { const url = str(savedFeeds.find((x) => x.id === f.id)?.url, 1000); return { ...f, url: url && /^https:\/\/\S+$/.test(url) ? url : f.url }; });
   return {
-    version: 6,
+    version: 7,
     preferences: {
       defaultMode: p.defaultMode === "constellation" ? "constellation" : "hud",
       globalShortcut: str(p.globalShortcut, 40) ?? base.preferences.globalShortcut,

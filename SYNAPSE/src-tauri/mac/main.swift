@@ -4,6 +4,7 @@
 //   synapse-mac mail [--demander] [--ouvrir]
 //   synapse-mac acces [--demander] [--ouvrir]   (l'accès à Mail seulement, pour le widget Colis)
 //   synapse-mac kobo
+//   synapse-mac ticket FICHIER.pdf   (le texte d'un ticket de caisse, ligne par ligne)
 //
 // Sans --demander, macOS ne pose jamais de question : le module répond {"state":"ask"} et SYNAPSE propose un bouton.
 // Sortie : une ligne JSON, avec "state" = "ok", "ask", "denied", "closed" ou "error".
@@ -11,6 +12,7 @@
 import AppKit
 import ApplicationServices
 import EventKit
+import PDFKit
 import SQLite3
 
 func finish(_ answer: [String: Any]) -> Never {
@@ -20,6 +22,32 @@ func finish(_ answer: [String: Any]) -> Never {
 
 let arguments = CommandLine.arguments
 let asks = arguments.contains("--demander")
+
+/// Le texte d'un PDF tel qu'on le lit : les caractères sont regroupés par ligne d'après leur place sur la page.
+func ticket(_ path: String) -> [String: Any] {
+    guard let document = PDFDocument(url: URL(fileURLWithPath: path)), document.pageCount <= 20 else { return ["state": "error"] }
+    var lines: [String] = []
+    for index in 0..<document.pageCount {
+        guard let page = document.page(at: index), let text = page.string as NSString? else { continue }
+        var rows: [(middle: CGFloat, height: CGFloat, marks: [(box: CGRect, text: String, place: Int)])] = []
+        for place in 0..<min(text.length, 60_000) {
+            let mark = text.substring(with: NSRange(location: place, length: 1)), box = page.characterBounds(at: place)
+            guard mark.rangeOfCharacter(from: .whitespacesAndNewlines.union(.controlCharacters)) == nil, box.width > 0, box.height > 0 else { continue }
+            if let row = rows.lastIndex(where: { abs($0.middle - box.midY) < max($0.height, box.height) * 0.45 }) { rows[row].marks.append((box, mark, place)) }
+            else { rows.append((box.midY, box.height, [(box, mark, place)])) }
+        }
+        for row in rows.sorted(by: { $0.middle > $1.middle }) {
+            var line = "", last: (box: CGRect, place: Int)?
+            for mark in row.marks.sorted(by: { $0.box.minX < $1.box.minX }) {
+                // Un espace : il y en avait un dans le texte, ou le vide dépasse une demi-hauteur de ligne.
+                if let last, mark.place != last.place + 1 || mark.box.minX - last.box.maxX > row.height * 0.5 { line += " " }
+                line += mark.text; last = (mark.box, mark.place)
+            }
+            lines.append(line)
+        }
+    }
+    return ["state": "ok", "text": lines.joined(separator: "\n")]
+}
 
 func agenda() async -> [String: Any] {
     let store = EKEventStore()
@@ -143,5 +171,6 @@ case "agenda": finish(await agenda())
 case "mail": finish(mail())
 case "acces": finish(mailAccess())
 case "kobo": finish(kobo())
+case "ticket": finish(arguments.count == 3 ? ticket(arguments[2]) : ["state": "error"])
 default: finish(["state": "error"])
 }

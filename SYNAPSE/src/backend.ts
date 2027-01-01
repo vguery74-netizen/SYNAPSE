@@ -147,6 +147,29 @@ export async function adminAttach(): Promise<string | null> { return isMac ? inv
 export async function adminOpen(name: string): Promise<void> { if (isMac) await invoke("admin_open", { name }); }
 export async function adminMail(id: string): Promise<void> { if (isMac) await invoke("admin_mail", { id }); }
 export async function adminPrism(): Promise<Partial<Contract>[]> { return isMac ? invoke("admin_prism") : [{ id: "1", name: "Box internet", provider: "Télécom fictif", kind: "Téléphonie et internet", end: "2027-05-10", notice: 1, period: 12, renews: true, amount: 29.99, freq: "monthly" }]; }
+/** Un ticket de caisse. Les montants sont en centimes ; `off` est une remise, négative. */
+export interface Ticket { id: string; store: string; date: string; time: string; total: number; gap: number; file: string; hidden: boolean; lines: { aisle: string; label: string; qty: number; kg: boolean; unit: number; total: number; off: number }[] }
+export interface Fix { name: string; n: number; unit: string }
+export interface CoursesData { folder: string | null; tickets: Ticket[]; fixes: Record<string, Fix>; notice: string | null }
+const pantry: CoursesData = (() => {
+  const goods: [string, string, number, number, boolean?][] = [["PATES FICTIVES 500G", "EPICERIE", 109, 0.9], ["LT UHT DEMI ECR FICTIF 1L", "LAITS ET DERIVES", 105, 0.5], ["OEUFS PLEIN AIR FICTIFS X6", "OEUFS", 189, -0.4], ["POMME FICTIVE VRAC", "FRUITS ET LEGUMES", 249, 1.6, true], ["CAFE MOULU FICTIF 250G", "EPICERIE", 399, 2.4], ["BAGUETTE FICTIVE", "BOULANGERIE", 95, 0]];
+  const tickets = Array.from({ length: 9 }, (_, k): Ticket => {
+    const age = 8 - k, date = new Date(Date.now() - age * 41 * 864e5).toISOString().slice(0, 10);
+    const lines = [...goods.filter((_, i) => (i + k) % 3 || k === 8 || !k), [k > 5 ? "BISCUIT FICTIF 250G" : "BISCUIT FICTIF 300G", "BISCUITERIE", 215, 0.2] as [string, string, number, number]].map(([label, aisle, base, slope, kg = false], i) => { const unit = Math.round(base * (1 + (slope * k) / 100 * 1.4)), qty = kg ? 0.5 + ((k * 7) % 5) / 10 : 1 + ((k + i) % 2); return { aisle, label, qty, kg, unit, total: Math.round(unit * qty), off: k === 4 && i === 1 ? -30 : 0 }; });
+    const sum = lines.reduce((a, l) => a + l.total + l.off, 0);
+    return { id: String(k), store: "VILLE FICTIVE", date, time: "10:5" + k, total: sum + (k === 2 ? 150 : 0), gap: k === 2 ? 150 : 0, file: "", hidden: false, lines };
+  }).reverse();
+  return { folder: "Factures (exemple)", tickets, fixes: {}, notice: null };
+})();
+export async function coursesState(): Promise<CoursesData> { return isMac ? invoke("courses_state") : structuredClone(pantry); }
+export async function coursesAdd(): Promise<{ added: number; known: number; failed: string[] }> { return isMac ? invoke("courses_add") : { added: 0, known: 1, failed: [] }; }
+export async function coursesFix(label: string, fix: Fix | null): Promise<void> { if (isMac) await invoke("courses_fix", { label, fix }); else if (fix) pantry.fixes[label] = fix; }
+export async function coursesHide(id: string, hidden: boolean): Promise<void> { if (isMac) await invoke("courses_hide", { id, hidden }); else pantry.tickets.find((t) => t.id === id)!.hidden = hidden; }
+export async function coursesShow(id: string): Promise<void> { if (isMac) await invoke("courses_show", { id }); }
+/** Ouvre la fenêtre Courses U et efface SYNAPSE. */
+export async function coursesSite(): Promise<void> { if (isMac) await invoke("courses_site"); }
+export async function coursesLogout(): Promise<void> { if (isMac) await invoke("courses_logout"); }
+export async function onCourses(cb: () => void): Promise<() => void> { return isMac ? (await import("@tauri-apps/api/event")).listen("courses", cb) : () => {}; }
 export async function identityStatus(): Promise<{ stable: boolean; prepared: boolean }> { return isMac ? invoke("identity_status") : { stable: false, prepared: sample.prepared }; }
 export async function identityCreate(): Promise<void> { if (isMac) await invoke("identity_create"); else { await pause(900); sample.prepared = true; } }
 export async function homeScenes(): Promise<string[]> { return isMac ? invoke("home_scenes") : ["Je pars", "Soirée", "Tout éteindre"]; }
