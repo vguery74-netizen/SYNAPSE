@@ -23,28 +23,21 @@ func finish(_ answer: [String: Any]) -> Never {
 let arguments = CommandLine.arguments
 let asks = arguments.contains("--demander")
 
-/// Le texte d'un PDF tel qu'on le lit : les caractères sont regroupés par ligne d'après leur place sur la page.
+/// Le texte d'un PDF tel qu'on le lit : PDFKit peut couper une ligne en morceaux, on les remet côte à côte d'après leur place sur la page.
 func ticket(_ path: String) -> [String: Any] {
     guard let document = PDFDocument(url: URL(fileURLWithPath: path)), document.pageCount <= 20 else { return ["state": "error"] }
     var lines: [String] = []
     for index in 0..<document.pageCount {
         guard let page = document.page(at: index), let text = page.string as NSString? else { continue }
-        var rows: [(middle: CGFloat, height: CGFloat, marks: [(box: CGRect, text: String, place: Int)])] = []
-        for place in 0..<min(text.length, 60_000) {
-            let mark = text.substring(with: NSRange(location: place, length: 1)), box = page.characterBounds(at: place)
-            guard mark.rangeOfCharacter(from: .whitespacesAndNewlines.union(.controlCharacters)) == nil, box.width > 0, box.height > 0 else { continue }
-            if let row = rows.lastIndex(where: { abs($0.middle - box.midY) < max($0.height, box.height) * 0.45 }) { rows[row].marks.append((box, mark, place)) }
-            else { rows.append((box.midY, box.height, [(box, mark, place)])) }
+        var rows: [(box: CGRect, parts: [(x: CGFloat, text: String)])] = [], place = 0
+        while place < text.length, rows.count < 5000 {
+            let range = text.lineRange(for: NSRange(location: place, length: 0)); place = NSMaxRange(range)
+            let part = text.substring(with: range).trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !part.isEmpty, let box = page.selection(for: range)?.bounds(for: page) else { continue }
+            if let row = rows.lastIndex(where: { abs($0.box.midY - box.midY) < min($0.box.height, box.height) * 0.45 }) { rows[row].parts.append((box.minX, part)) }
+            else { rows.append((box, [(box.minX, part)])) }
         }
-        for row in rows.sorted(by: { $0.middle > $1.middle }) {
-            var line = "", last: (box: CGRect, place: Int)?
-            for mark in row.marks.sorted(by: { $0.box.minX < $1.box.minX }) {
-                // Un espace : il y en avait un dans le texte, ou le vide dépasse une demi-hauteur de ligne.
-                if let last, mark.place != last.place + 1 || mark.box.minX - last.box.maxX > row.height * 0.5 { line += " " }
-                line += mark.text; last = (mark.box, mark.place)
-            }
-            lines.append(line)
-        }
+        for row in rows.sorted(by: { $0.box.midY > $1.box.midY }) { lines.append(row.parts.sorted { $0.x < $1.x }.map(\.text).joined(separator: " ")) }
     }
     return ["state": "ok", "text": lines.joined(separator: "\n")]
 }
