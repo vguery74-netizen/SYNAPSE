@@ -17,13 +17,15 @@ macro_rules! re { ($name:ident, $text:expr) => { static $name: LazyLock<Regex> =
 
 /// Un article. Les montants sont en centimes. `kg` : vendu au poids, `qty` est alors un poids et `unit` un prix au kilo.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-struct Line { aisle: String, label: String, qty: f64, kg: bool, unit: i64, total: i64, #[serde(default)] off: i64 }
+pub struct Line { aisle: String, label: String, qty: f64, kg: bool, unit: i64, total: i64, #[serde(default)] off: i64 }
 /// `gap` : total du ticket moins la somme des lignes lues. Zéro quand tout a été compris.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-struct Ticket { id: String, store: String, date: String, time: String, total: i64, gap: i64, lines: Vec<Line>, #[serde(default)] file: String, #[serde(default)] parser: u32, #[serde(default)] hidden: bool }
-/// Ce que l'utilisateur corrige pour un article : son nom, et sa contenance (`n` kilos, litres ou pièces).
+struct Ticket { id: String, store: String, date: String, time: String, total: i64, gap: i64, lines: Vec<Line>, #[serde(default)] file: String, #[serde(default)] parser: u32, #[serde(default)] hidden: bool,
+    /// Lignes corrigées à la main : une nouvelle lecture du PDF ne les remplace pas.
+    #[serde(default)] edited: bool }
+/// Ce que l'utilisateur corrige pour un article : son nom, sa contenance (`n` kilos, litres ou pièces) et son rayon.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Fix { #[serde(default)] name: String, #[serde(default)] n: f64, #[serde(default)] unit: String }
+pub struct Fix { #[serde(default)] name: String, #[serde(default)] n: f64, #[serde(default)] unit: String, #[serde(default)] aisle: String }
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
 #[serde(default)]
 struct Store { tickets: Vec<Ticket>, fixes: BTreeMap<String, Fix>, failed: Vec<(String, u32)> }
@@ -60,7 +62,7 @@ fn ticket(text: &str) -> Option<Ticket> {
     }
     if items.is_empty() { return None; }
     let gap = total - items.iter().map(|i| i.total + i.off).sum::<i64>();
-    Some(Ticket { id: format!("{}-{date}-{}-{}", &s[5], &s[6], &s[8]), store: lines[0].chars().take(40).collect(), date, time: s[4].to_string(), total, gap, lines: items, file: String::new(), parser: PARSER, hidden: false })
+    Some(Ticket { id: format!("{}-{date}-{}-{}", &s[5], &s[6], &s[8]), store: lines[0].chars().take(40).collect(), date, time: s[4].to_string(), total, gap, lines: items, file: String::new(), parser: PARSER, hidden: false, edited: false })
 }
 
 /// Le texte d'un PDF, rendu par le module Mac. Rien n'est gardé hors du dossier des factures.
@@ -103,9 +105,17 @@ impl Store {
     /// Ajoute un ticket, ou remplace sa lecture. Rend faux s'il était déjà là.
     fn put(&mut self, mut t: Ticket) -> bool {
         let old = self.tickets.iter().position(|x| x.id == t.id);
-        if let Some(i) = old { t.hidden = self.tickets[i].hidden; self.tickets[i] = t; } else { self.tickets.push(t); }
+        if let Some(i) = old {
+            let known = &self.tickets[i];
+            if known.edited { t = Ticket { file: t.file, parser: t.parser, ..known.clone() }; } else { t.hidden = known.hidden; }
+            self.tickets[i] = t;
+        } else { self.tickets.push(t); }
         self.tickets.sort_by(|a, b| (&b.date, &b.time).cmp(&(&a.date, &a.time)));
         old.is_none()
+    }
+    fn edit(&mut self, id: &str, lines: Vec<Line>) -> Result<(), String> {
+        let t = self.tickets.iter_mut().find(|t| t.id == id).ok_or("Ce ticket n'est plus dans la liste.")?;
+        t.gap = t.total - lines.iter().map(|l| l.total + l.off).sum::<i64>(); t.lines = lines; t.edited = true; Ok(())
     }
     /// Les PDF du dossier qui restent à lire : inconnus, ou lus par une version plus ancienne.
     fn unread(&self, names: Vec<String>) -> Vec<String> {
@@ -175,11 +185,30 @@ pub fn courses_add(app: AppHandle) -> Result<Added, String> {
     Ok(done)
 }
 
-/// Enregistre le nom ou la contenance d'un article. Sans correction, l'article reprend la lecture du ticket.
+/// Enregistre le nom, la contenance ou le rayon d'un article. Sans correction, l'article reprend la lecture du ticket.
 #[tauri::command(async)]
 pub fn courses_fix(app: AppHandle, label: String, fix: Option<Fix>) -> Result<(), String> {
-    if let Some(f) = &fix { if !f.n.is_finite() || f.n < 0.0 || f.n > 1000.0 || !["", "kg", "L", "pièce"].contains(&f.unit.as_str()) || f.name.chars().count() > 80 { return Err("Cette contenance n'est pas lisible.".into()); } }
+    if let Some(f) = &fix { if !f.n.is_finite() || f.n < 0.0 || f.n > 1000.0 || !["", "kg", "L", "pièce"].contains(&f.unit.as_str()) || f.name.chars().count() > 80 || f.aisle.chars().count() > 60 { return Err("Cette correction n'est pas lisible.".into()); } }
     change(&path(&app)?, |s| { match fix { Some(f) => s.fixes.insert(label, f), None => s.fixes.remove(&label) }; })
+}
+fn sound(l: &Line) -> bool {
+    let money = |n: i64| n.abs() <= 10_000_000;
+    !l.label.trim().is_empty() && l.label.chars().count() <= 120 && l.aisle.chars().count() <= 60 && l.qty.is_finite() && l.qty > 0.0 && l.qty <= 10_000.0 && money(l.unit) && money(l.total) && money(l.off) && l.off <= 0
+}
+/// Remplace les lignes d'un ticket par celles que l'utilisateur a corrigées. Le PDF n'est pas modifié.
+#[tauri::command(async)]
+pub fn courses_edit(app: AppHandle, id: String, lines: Vec<Line>) -> Result<(), String> {
+    if lines.is_empty() || lines.len() > 500 || !lines.iter().all(sound) { return Err("Cette ligne est incomplète ou illisible.".into()); }
+    change(&path(&app)?, |s| s.edit(&id, lines))?
+}
+/// Oublie les corrections de lignes d'un ticket : son PDF est relu.
+#[tauri::command(async)]
+pub fn courses_reread(app: AppHandle, id: String) -> Result<(), String> {
+    let file = path(&app)?;
+    let old = load(&file).tickets.into_iter().find(|t| t.id == id).ok_or("Ce ticket n'est plus dans la liste.")?;
+    let fresh = read_pdf(&app, &fs::read(shelf(&app)?.join(&old.file)).map_err(|_| "Ce ticket n'est plus dans le dossier.".to_string())?)?;
+    if fresh.id != id { return Err("Le PDF rangé n'est plus celui de ce ticket.".into()); }
+    change(&file, |s| for t in &mut s.tickets { if t.id == id { *t = Ticket { file: t.file.clone(), hidden: t.hidden, ..fresh.clone() }; } })
 }
 /// Sort un ticket des calculs, ou l'y remet. Le PDF reste dans le dossier.
 #[tauri::command(async)]
@@ -299,6 +328,22 @@ mod tests {
         s.failed.push(("notice.pdf".into(), PARSER));
         assert_eq!(s.unread(vec!["a.pdf".into(), "b.pdf".into(), "notice.pdf".into()]), ["b.pdf"]);
         s.tickets[0].parser = 0; assert_eq!(s.unread(vec!["a.pdf".into()]), ["a.pdf"]);
+    }
+    #[test]
+    fn keeps_corrected_lines() {
+        let mut s = Store::default(); let t = ticket(&sample(ITEMS, "10,33")).unwrap(); s.put(Ticket { file: "a.pdf".into(), ..t.clone() });
+        let mut lines = t.lines.clone(); lines[0].label = "LEVURE CORRIGEE".into(); lines[0].total = 100; lines[0].unit = 50;
+        s.edit(&t.id, lines).unwrap(); assert!(s.tickets[0].edited && s.tickets[0].gap == 38); assert!(s.edit("autre", vec![]).is_err());
+        // Une relecture automatique garde la correction et la marque comme à jour.
+        s.tickets[0].parser = 0; s.put(Ticket { file: "a.pdf".into(), ..t.clone() });
+        assert_eq!((s.tickets[0].lines[0].label.as_str(), s.tickets[0].parser, s.tickets.len()), ("LEVURE CORRIGEE", PARSER, 1));
+        // Un fichier écrit avant cette version se relit.
+        let old: Store = serde_json::from_str(r#"{"tickets":[],"fixes":{"PAIN":{"name":"Pain","n":0.4,"unit":"kg"}}}"#).unwrap(); assert_eq!(old.fixes["PAIN"].aisle, "");
+    }
+    #[test]
+    fn refuses_odd_lines() {
+        let ok = Line { aisle: "".into(), label: "PAIN".into(), qty: 1.0, kg: false, unit: 100, total: 100, off: 0 }; assert!(sound(&ok));
+        for no in [Line { label: " ".into(), ..ok.clone() }, Line { qty: 0.0, ..ok.clone() }, Line { qty: f64::NAN, ..ok.clone() }, Line { off: 5, ..ok.clone() }, Line { total: i64::MAX / 2, ..ok.clone() }] { assert!(!sound(&no)); }
     }
     #[test]
     fn the_window_stays_on_the_web() {

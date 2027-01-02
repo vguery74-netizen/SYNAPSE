@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { Ticket } from "./backend";
-import { basket, change, nameOf, percent, products, shrunk, sizeOf, sizeText } from "./courses";
+import { aisleName, aislesOf, basket, byStore, change, nameOf, percent, products, shrunk, sizeOf, sizeText, storeName, storesOf, typed } from "./courses";
 
-const ticket = (date: string, lines: [string, number, number?, boolean?, number?][]): Ticket => ({ id: date, store: "VILLE FICTIVE", date, time: "10:00", total: 0, gap: 0, file: "", hidden: false, lines: lines.map(([label, unit, qty = 1, kg = false, off = 0]) => ({ aisle: "RAYON", label, qty, kg, unit, total: Math.round(unit * qty), off })) });
+const ticket = (date: string, lines: [string, number, number?, boolean?, number?][]): Ticket => ({ id: date, store: "VILLE FICTIVE", date, time: "10:00", total: 0, gap: 0, file: "", hidden: false, edited: false, lines: lines.map(([label, unit, qty = 1, kg = false, off = 0]) => ({ aisle: "RAYON", label, qty, kg, unit, total: Math.round(unit * qty), off })) });
 
 describe("contenance", () => {
   it("lit les libellés des tickets", () => {
@@ -32,7 +32,7 @@ describe("évolution", () => {
     expect(basket(list, 0, now)).toEqual({ rate: expect.closeTo(0.2), count: 2 }); expect(basket(products([tickets[0]], {}), 0, now)).toBeNull();
   });
   it("suit une correction et ignore un ticket retiré", () => {
-    const fixed = products(tickets, { PAIN: { name: "Pain de campagne", n: 0.4, unit: "kg" } }).find((p) => p.key === "PAIN")!;
+    const fixed = products(tickets, { PAIN: { name: "Pain de campagne", n: 0.4, unit: "kg", aisle: "" } }).find((p) => p.key === "PAIN")!;
     expect([fixed.name, fixed.buys[0].per, fixed.guessed]).toEqual(["Pain de campagne", 2.5, false]);
     expect(products([{ ...tickets[0], hidden: true }], {})).toEqual([]);
   });
@@ -41,5 +41,17 @@ describe("évolution", () => {
     const p = (k: string) => all.find((x) => x.key === k)!;
     expect(shrunk(p("BISCUIT 250G"), all)?.key).toBe("BISCUIT 300G"); expect(shrunk(p("CAFE 250G"), all)).toBeNull();
   });
+  it("ne compare un prix qu'au même magasin", () => {
+    const at = (store: string, t: Ticket): Ticket => ({ ...t, id: store + t.date, store });
+    const all = [at("A", ticket("2026-01-01", [["RIZ 1KG", 200]])), at("B", ticket("2026-03-01", [["RIZ 1KG", 300]])), at("A", ticket("2026-06-01", [["RIZ 1KG", 210]]))], [riz] = products(all, {});
+    expect(change(riz, 0)?.rate).toBeCloseTo(0.05); expect(byStore(riz).map((b) => [b.store, b.per])).toEqual([["A", 2.1], ["B", 3]]); expect(storesOf(all)).toEqual(["A", "B"]);
+    expect(change(products(all.slice(0, 2), {})[0], 0)).toBeNull();
+  });
+  it("classe par rayon, au choix de l'utilisateur", () => {
+    const list2 = products(tickets, { PAIN: { name: "", n: 0, unit: "", aisle: "Boulangerie" } });
+    expect(list2.find((p) => p.key === "PAIN")?.aisle).toBe("Boulangerie"); expect(aislesOf(list2)).toEqual(["Boulangerie", "Rayon"]);
+    expect([aisleName("FROMAGE LS"), aisleName(""), aisleName("Petit déj"), storeName("SAINT-FICTIF L'EXEMPLE")]).toEqual(["Fromage ls", "Sans rayon", "Petit déj", "Saint-Fictif L'Exemple"]);
+  });
+  it("lit les nombres tapés", () => { expect(["1,38 €", "0.5", "-2", "", "abc", "1,2,3"].map(typed)).toEqual([1.38, 0.5, -2, null, null, null]); });
   it("écrit les pourcentages", () => { expect(percent(0.123)).toBe("+12,3 %"); expect(percent(-0.05)).toBe("−5 %"); expect(percent(0.0001)).toBe("stable"); });
 });

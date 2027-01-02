@@ -160,7 +160,7 @@ pub fn run() {
         .plugin(tauri_plugin_global_shortcut::Builder::new().with_handler(|app, _, e| if e.state == ShortcutState::Pressed { toggle(app) }).build())
         .invoke_handler(tauri::generate_handler![load_config, save_config, launch, hide_window, trial, trace, apply_preferences, ia::ai_run, ia::ai_stop, ia::copy_text, budget::budget_glance, budget::stock_glance,
             admin::admin_state, admin::admin_glance, admin::admin_save, admin::admin_folder, admin::admin_keep, admin::admin_ignore, admin::admin_attach, admin::admin_open, admin::admin_mail, admin::admin_prism,
-            courses::courses_state, courses::courses_add, courses::courses_fix, courses::courses_hide, courses::courses_show, courses::courses_site, courses::courses_logout,
+            courses::courses_state, courses::courses_add, courses::courses_fix, courses::courses_edit, courses::courses_reread, courses::courses_hide, courses::courses_show, courses::courses_site, courses::courses_logout,
             identite::identity_status, identite::identity_create,
             colis::colis_glance, colis::colis_done, colis::colis_open, colis::colis_key, colis::colis_has_key, colis::colis_forget,
             widgets::kobo_glance, widgets::agenda_glance, widgets::mail_glance, widgets::home_scenes, widgets::home_run, widgets::news, widgets::open_article, widgets::open_mail, widgets::open_widget,

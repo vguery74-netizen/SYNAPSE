@@ -98,5 +98,7 @@ Réglages : `~/Library/Application Support/Synapse/config.json`, lisible par vou
 - Un ticket est reconnu par son numéro de caisse : le même ne compte jamais deux fois. Un PDF déposé à la main dans le sous-dossier est lu aussi.
 - La somme des lignes est comparée au total ; un écart est signalé.
 - La contenance vient du libellé (`500G`, `6X25CL`, `X6`), corrigeable par l'utilisateur. Le prix suivi est celui du rayon, avant remise.
+- Chaque ligne d'un ticket est modifiable (`courses_edit`). Un ticket corrigé garde ses lignes, même relu ; `courses_reread` revient à la lecture du PDF, qui n'est jamais modifié.
+- Le rayon vient du ticket ; celui choisi par l'utilisateur vaut pour l'article sur tous les tickets. Une évolution ne compare que des prix du même magasin.
 - `courses.json`, lisible par l'utilisateur seul, non chiffré par SYNAPSE : articles, montants, dates et corrections. Ni numéro de carte, ni solde, ni moyen de paiement.
 - Mise en forme des articles au poids et des remises : supposée, aucun exemple réel à ce jour.
